@@ -1,0 +1,1903 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>360° 角色互動檢視器</title>
+  <script src="./assets-data.js"></script>
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 42%, #1a2028 0%, #161a20 42%, #0d1014 100%);
+      color: #e5e7eb;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+      font-size: 12px;
+      line-height: 1.4;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Ambient studio glow */
+    .studio-glow {
+      position: fixed;
+      left: 50%;
+      top: 45%;
+      width: min(72vw, 680px);
+      height: min(72vh, 680px);
+      transform: translate(-50%, -50%);
+      background: radial-gradient(circle, rgba(45, 212, 191, 0.06) 0%, rgba(56, 189, 248, 0.025) 45%, transparent 72%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* Fullscreen WebGL Viewport */
+    #viewport {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      cursor: grab;
+      touch-action: none;
+      z-index: 1;
+    }
+
+    #viewport canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    #viewport.dragging {
+      cursor: grabbing;
+    }
+
+    #viewport.panning {
+      cursor: move;
+    }
+
+    /* Top-left HUD */
+    .hud-top {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      z-index: 20;
+      pointer-events: none;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .hud-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 9999px;
+      background: rgba(18, 22, 28, 0.72);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+      color: #cbd5e1;
+      font-size: 12px;
+    }
+
+    .hud-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #2dd4bf;
+      box-shadow: 0 0 8px #2dd4bf;
+      flex-shrink: 0;
+    }
+
+    .hud-title {
+      font-weight: 600;
+      color: #f1f5f9;
+      letter-spacing: 0.02em;
+    }
+
+    .hud-sep {
+      color: rgba(255, 255, 255, 0.22);
+    }
+
+    .hud-meta {
+      color: #94a3b8;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .hud-zoom {
+      display: none;
+      padding: 6px 11px;
+      border-radius: 9999px;
+      background: rgba(45, 212, 191, 0.14);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(45, 212, 191, 0.38);
+      color: #2dd4bf;
+      font-weight: 500;
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+    }
+
+    .hud-zoom.visible {
+      display: inline-flex;
+      align-items: center;
+    }
+
+    /* Right-side Vertical Character Switcher */
+    .char-switcher {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      z-index: 25;
+      display: none;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 6px;
+      padding: 6px;
+      width: 172px;
+      max-height: calc(100vh - 168px);
+      border-radius: 14px;
+      background: rgba(18, 22, 28, 0.78);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      box-shadow: 0 12px 34px rgba(0, 0, 0, 0.48);
+      overflow-y: auto;
+      overflow-x: hidden;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+    }
+
+    .char-switcher::-webkit-scrollbar {
+      width: 5px;
+    }
+
+    .char-switcher::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    .char-switcher::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.18);
+      border-radius: 9999px;
+    }
+
+    .char-switcher.visible {
+      display: flex;
+    }
+
+    .char-btn {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      padding: 5px 8px 5px 5px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      background: rgba(255, 255, 255, 0.04);
+      color: #cbd5e1;
+      font-size: 12px;
+      font-weight: 500;
+      font-family: inherit;
+      text-align: left;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: all 0.16s ease;
+    }
+
+    .char-btn span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .char-btn:hover {
+      background: rgba(255, 255, 255, 0.1);
+      color: #ffffff;
+    }
+
+    .char-btn.active {
+      background: rgba(45, 212, 191, 0.16);
+      border-color: rgba(45, 212, 191, 0.55);
+      color: #2dd4bf;
+      box-shadow: 0 0 12px rgba(45, 212, 191, 0.15);
+    }
+
+    .char-btn img {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      object-fit: cover;
+      object-position: top center;
+      background: #0d1014;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      flex-shrink: 0;
+    }
+
+    @media (max-width: 720px) {
+      .char-switcher {
+        width: 48px;
+        padding: 5px;
+      }
+      .char-btn {
+        justify-content: center;
+        padding: 4px;
+      }
+      .char-btn span {
+        display: none;
+      }
+    }
+
+    /* Loading Overlay */
+    .loading-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: rgba(13, 16, 20, 0.92);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      transition: opacity 0.28s ease;
+    }
+
+    .loading-card {
+      width: 260px;
+      padding: 20px;
+      border-radius: 16px;
+      background: rgba(22, 26, 32, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+      text-align: center;
+    }
+
+    .spinner {
+      width: 30px;
+      height: 30px;
+      margin: 0 auto 12px;
+      border-radius: 50%;
+      border: 2.5px solid rgba(45, 212, 191, 0.22);
+      border-top-color: #2dd4bf;
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .loading-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: #f1f5f9;
+      margin-bottom: 4px;
+    }
+
+    .loading-sub {
+      font-size: 11px;
+      color: #94a3b8;
+      margin-bottom: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .loading-track {
+      width: 100%;
+      height: 5px;
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.1);
+      overflow: hidden;
+    }
+
+    .loading-bar {
+      height: 100%;
+      width: 0%;
+      background: #2dd4bf;
+      transition: width 0.12s ease;
+    }
+
+    /* Bottom Floating Glassmorphic Dock */
+    .dock-wrap {
+      position: fixed;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 30;
+      width: calc(100% - 24px);
+      max-width: 960px;
+    }
+
+    .dock {
+      background: rgba(18, 22, 28, 0.82);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-radius: 16px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.65);
+      padding: 12px 14px;
+      display: flex;
+      align-items: stretch;
+      gap: 14px;
+    }
+
+    /* Left Square Thumbnail */
+    .thumb-col {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .thumb-box {
+      width: 84px;
+      height: 84px;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: #0d1014;
+      position: relative;
+      cursor: pointer;
+      box-shadow: inset 0 0 12px rgba(0, 0, 0, 0.5);
+      transition: border-color 0.18s ease;
+    }
+
+    .thumb-box:hover {
+      border-color: rgba(45, 212, 191, 0.6);
+    }
+
+    .thumb-box img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: top center;
+      display: block;
+    }
+
+    .thumb-angle {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      padding: 2px 4px;
+      background: linear-gradient(to top, rgba(0, 0, 0, 0.82), rgba(0, 0, 0, 0.25), transparent);
+      color: #e2e8f0;
+      font-size: 10px;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Right Controls Stack */
+    .controls-stack {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      justify-content: center;
+    }
+
+    .ctrl-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 12px;
+    }
+
+    .ctrl-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 1;
+      min-width: 175px;
+    }
+
+    .ctrl-group.wide {
+      flex: 1.75;
+      min-width: 260px;
+      flex-wrap: wrap;
+      gap: 8px 12px;
+    }
+
+    .sub-ctrl {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex: 1;
+      min-width: 112px;
+    }
+
+    .ctrl-label {
+      color: #cbd5e1;
+      font-weight: 500;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .ctrl-label.muted {
+      color: #94a3b8;
+      font-weight: 400;
+    }
+
+    .ctrl-val {
+      color: #e2e8f0;
+      font-variant-numeric: tabular-nums;
+      text-align: right;
+      white-space: nowrap;
+      flex-shrink: 0;
+      min-width: 34px;
+    }
+
+    .ctrl-val.accent {
+      color: #2dd4bf;
+      font-weight: 600;
+      min-width: 48px;
+    }
+
+    .v-divider {
+      width: 1px;
+      height: 16px;
+      background: rgba(255, 255, 255, 0.12);
+      flex-shrink: 0;
+    }
+
+    /* Custom Range Slider */
+    input[type="range"].studio-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      flex: 1;
+      min-width: 56px;
+      height: 4px;
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.14);
+      outline: none;
+      cursor: pointer;
+      margin: 0;
+    }
+
+    input[type="range"].studio-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: #2dd4bf;
+      border: 2px solid #0f172a;
+      box-shadow: 0 0 0 1px rgba(45, 212, 191, 0.6), 0 2px 6px rgba(0, 0, 0, 0.45);
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
+    }
+
+    input[type="range"].studio-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.16);
+      box-shadow: 0 0 0 3px rgba(45, 212, 191, 0.25), 0 2px 8px rgba(0, 0, 0, 0.55);
+    }
+
+    input[type="range"].studio-slider::-moz-range-thumb {
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: #2dd4bf;
+      border: 2px solid #0f172a;
+      box-shadow: 0 0 0 1px rgba(45, 212, 191, 0.6), 0 2px 6px rgba(0, 0, 0, 0.45);
+    }
+
+    input[type="range"].studio-slider:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+
+    /* Toggle Switch */
+    .toggle-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .toggle-pill {
+      position: relative;
+      width: 32px;
+      height: 18px;
+      padding: 0;
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      transition: background 0.18s ease, border-color 0.18s ease;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .toggle-pill.active {
+      background: rgba(45, 212, 191, 0.88);
+      border-color: #2dd4bf;
+    }
+
+    .toggle-pill::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: #ffffff;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+      transition: transform 0.18s ease;
+    }
+
+    .toggle-pill.active::after {
+      transform: translateX(14px);
+    }
+
+    /* Bottom Action Row */
+    .action-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .action-left {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .studio-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 11px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 500;
+      font-family: inherit;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+      background: rgba(255, 255, 255, 0.06);
+      color: #cbd5e1;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .studio-btn:hover {
+      background: rgba(255, 255, 255, 0.12);
+      color: #ffffff;
+    }
+
+    .studio-btn.active {
+      background: rgba(45, 212, 191, 0.18);
+      color: #2dd4bf;
+      border-color: rgba(45, 212, 191, 0.48);
+    }
+
+    .studio-btn.active:hover {
+      background: rgba(45, 212, 191, 0.26);
+    }
+
+    .studio-btn svg {
+      width: 14px;
+      height: 14px;
+      flex-shrink: 0;
+    }
+
+    /* Segmented Mode Group */
+    .mode-group {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px;
+      border-radius: 9px;
+      background: rgba(0, 0, 0, 0.38);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      gap: 2px;
+    }
+
+    .mode-btn {
+      padding: 5px 11px;
+      border-radius: 7px;
+      border: none;
+      background: transparent;
+      color: #cbd5e1;
+      font-size: 12px;
+      font-weight: 500;
+      font-family: inherit;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .mode-btn:hover {
+      color: #ffffff;
+    }
+
+    .mode-btn.active {
+      background: #2dd4bf;
+      color: #0b1116;
+      font-weight: 600;
+      box-shadow: 0 2px 6px rgba(45, 212, 191, 0.28);
+    }
+
+    .hint-text {
+      color: rgba(148, 163, 184, 0.9);
+      font-size: 11px;
+      letter-spacing: 0.02em;
+      margin-left: auto;
+      white-space: nowrap;
+    }
+
+    @media (max-width: 720px) {
+      .thumb-col, .v-divider {
+        display: none;
+      }
+      .dock {
+        padding: 10px 12px;
+      }
+      .hint-text {
+        width: 100%;
+        text-align: center;
+        margin-left: 0;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="studio-glow"></div>
+  <div id="viewport"></div>
+
+  <!-- Top-left minimal HUD badge -->
+  <div class="hud-top">
+    <div class="hud-pill">
+      <span class="hud-dot"></span>
+      <span class="hud-title">360° 互動檢視器</span>
+      <span class="hud-sep">|</span>
+      <span id="hudFrameInfo" class="hud-meta">載入中...</span>
+    </div>
+    <div id="hudZoomBadge" class="hud-zoom">1.0x</div>
+  </div>
+
+  <!-- Top-right Multi-Character Switcher -->
+  <div id="charSwitcher" class="char-switcher" aria-label="角色切換選單"></div>
+
+  <!-- Loading Overlay -->
+  <div id="loadingOverlay" class="loading-overlay">
+    <div class="loading-card">
+      <div class="spinner"></div>
+      <div id="loadingTitle" class="loading-title">正在載入 360° 影格素材</div>
+      <div id="loadingSub" class="loading-sub">0%</div>
+      <div class="loading-track">
+        <div id="loadingBar" class="loading-bar"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Floating Glassmorphic Control Panel -->
+  <div class="dock-wrap">
+    <div class="dock">
+      <!-- Far Left: Frame 1 Square Thumbnail Preview -->
+      <div class="thumb-col">
+        <div class="thumb-box" id="thumbResetBtn" title="點擊重置視角與縮放">
+          <img id="thumbPreview" alt="第 1 幀預覽" />
+          <div class="thumb-angle"><span id="thumbAngle">0°</span></div>
+        </div>
+      </div>
+
+      <!-- Right Controls Stack -->
+      <div class="controls-stack">
+        <!-- Row 1: Horizontal Angle | Dynamic Lighting + Light Angle + Exposure -->
+        <div class="ctrl-row">
+          <div class="ctrl-group">
+            <span class="ctrl-label">水平視角</span>
+            <input id="angleSlider" type="range" min="0" max="359" step="1" value="0" class="studio-slider" />
+            <span id="angleValue" class="ctrl-val accent">正 0°</span>
+          </div>
+
+          <div class="v-divider"></div>
+
+          <div class="ctrl-group wide">
+            <label class="toggle-wrap" title="開關動態打光（支援滑鼠微調）">
+              <span class="ctrl-label">動態打光</span>
+              <button id="lightToggle" type="button" role="switch" aria-checked="true" class="toggle-pill active"></button>
+            </label>
+
+            <div class="sub-ctrl">
+              <span class="ctrl-label muted">光源角度</span>
+              <input id="lightAngleSlider" type="range" min="0" max="360" step="1" value="45" class="studio-slider" />
+              <span id="lightAngleValue" class="ctrl-val">45°</span>
+            </div>
+
+            <div class="sub-ctrl">
+              <span class="ctrl-label muted">曝光</span>
+              <input id="exposureSlider" type="range" min="0.50" max="1.80" step="0.02" value="1.00" class="studio-slider" />
+              <span id="exposureValue" class="ctrl-val">1.00</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Row 2: Speed | Light Intensity + Specular Sharpness -->
+        <div class="ctrl-row">
+          <div class="ctrl-group">
+            <span class="ctrl-label">轉速</span>
+            <input id="speedSlider" type="range" min="0.2" max="3.0" step="0.1" value="1.0" class="studio-slider" />
+            <span id="speedValue" class="ctrl-val" style="min-width:48px;">1.0x</span>
+          </div>
+
+          <div class="v-divider"></div>
+
+          <div class="ctrl-group wide">
+            <div class="sub-ctrl">
+              <span class="ctrl-label">打光強度</span>
+              <input id="lightIntensitySlider" type="range" min="0.0" max="2.5" step="0.05" value="0.65" class="studio-slider" />
+              <span id="lightIntensityValue" class="ctrl-val">0.65</span>
+            </div>
+
+            <div class="sub-ctrl">
+              <span class="ctrl-label muted">高光銳利</span>
+              <input id="specPowerSlider" type="range" min="8" max="96" step="2" value="28" class="studio-slider" />
+              <span id="specPowerValue" class="ctrl-val">28</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Row 3: Auto Orbit, Mode Group, Zoom Toggle, Hint -->
+        <div class="action-row">
+          <div class="action-left">
+            <button id="autoOrbitBtn" type="button" class="studio-btn active">
+              <svg id="autoOrbitIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="6" y="4" width="4" height="16" rx="1"></rect>
+                <rect x="14" y="4" width="4" height="16" rx="1"></rect>
+              </svg>
+              <span>自動環繞</span>
+            </button>
+
+            <div class="mode-group">
+              <button type="button" data-mode="0" class="mode-btn active">彩色 HD</button>
+              <button type="button" data-mode="1" class="mode-btn">深度</button>
+              <button type="button" data-mode="2" class="mode-btn">法線</button>
+            </div>
+
+            <button id="zoomBtn" type="button" class="studio-btn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="11" cy="11" r="7"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                <line x1="11" y1="8" x2="11" y2="14"></line>
+                <line x1="8" y1="11" x2="14" y2="11"></line>
+              </svg>
+              <span id="zoomBtnLabel">放大觀察</span>
+            </button>
+          </div>
+
+          <div class="hint-text">左右拖曳 360° • 滾輪放大局部細節</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      // ---------- DOM References ----------
+      var viewport = document.getElementById("viewport");
+      var loadingOverlay = document.getElementById("loadingOverlay");
+      var loadingTitle = document.getElementById("loadingTitle");
+      var loadingSub = document.getElementById("loadingSub");
+      var loadingBar = document.getElementById("loadingBar");
+      var hudFrameInfo = document.getElementById("hudFrameInfo");
+      var hudZoomBadge = document.getElementById("hudZoomBadge");
+      var charSwitcher = document.getElementById("charSwitcher");
+
+      var thumbPreview = document.getElementById("thumbPreview");
+      var thumbAngle = document.getElementById("thumbAngle");
+      var thumbResetBtn = document.getElementById("thumbResetBtn");
+
+      var angleSlider = document.getElementById("angleSlider");
+      var angleValue = document.getElementById("angleValue");
+      var lightToggle = document.getElementById("lightToggle");
+      var lightAngleSlider = document.getElementById("lightAngleSlider");
+      var lightAngleValue = document.getElementById("lightAngleValue");
+      var exposureSlider = document.getElementById("exposureSlider");
+      var exposureValue = document.getElementById("exposureValue");
+      var speedSlider = document.getElementById("speedSlider");
+      var speedValue = document.getElementById("speedValue");
+      var lightIntensitySlider = document.getElementById("lightIntensitySlider");
+      var lightIntensityValue = document.getElementById("lightIntensityValue");
+      var specPowerSlider = document.getElementById("specPowerSlider");
+      var specPowerValue = document.getElementById("specPowerValue");
+
+      var autoOrbitBtn = document.getElementById("autoOrbitBtn");
+      var autoOrbitIcon = document.getElementById("autoOrbitIcon");
+      var modeBtns = document.querySelectorAll(".mode-btn");
+      var zoomBtn = document.getElementById("zoomBtn");
+      var zoomBtnLabel = document.getElementById("zoomBtnLabel");
+
+      // ---------- Viewer State ----------
+      var state = {
+        angleDeg: 0,
+        targetAngleDeg: 0,
+        frameCount: 0,
+        currentFrameIdx: -1,
+        autoOrbit: true,
+        speed: 1.0,
+        mode: 0,
+        lightingEnabled: true,
+        lightAngleDeg: 45,
+        lightIntensity: 0.65,
+        exposure: 1.0,
+        specPower: 28,
+        mouseLightOffsetX: 0,
+        mouseLightOffsetY: 0,
+        targetMouseLightX: 0,
+        targetMouseLightY: 0,
+        zoom: 1.0,
+        targetZoom: 1.0,
+        panX: 0,
+        panY: 0,
+        targetPanX: 0,
+        targetPanY: 0,
+        mediaWidth: 608,
+        mediaHeight: 1080,
+        hasAlpha: false,
+        hasDepth: false,
+        hasNormal: false
+      };
+
+      var colorFrames = [];
+      var alphaFrames = [];
+      var depthFrames = [];
+      var normalFrames = [];
+
+      // ---------- Helpers ----------
+      function updateSliderFill(slider) {
+        var min = parseFloat(slider.min) || 0;
+        var max = parseFloat(slider.max) || 100;
+        var val = parseFloat(slider.value) || 0;
+        var pct = ((val - min) / (max - min)) * 100;
+        slider.style.background =
+          "linear-gradient(to right, #2dd4bf 0%, #2dd4bf " +
+          pct +
+          "%, rgba(255,255,255,0.14) " +
+          pct +
+          "%, rgba(255,255,255,0.14) 100%)";
+      }
+
+      function formatAngleLabel(deg) {
+        var d = ((Math.round(deg) % 360) + 360) % 360;
+        var dir = "正";
+        if (d >= 45 && d < 135) dir = "右";
+        else if (d >= 135 && d < 225) dir = "背";
+        else if (d >= 225 && d < 315) dir = "左";
+        return dir + " " + d + "°";
+      }
+
+      function normalizeAngle(deg) {
+        return ((deg % 360) + 360) % 360;
+      }
+
+      // ---------- Self-Contained WebGL Renderer (Zero CDN Dependency, 100% file:// Safe) ----------
+      var canvas = document.createElement("canvas");
+      viewport.appendChild(canvas);
+
+      var gl = canvas.getContext("webgl", {
+        alpha: true,
+        antialias: true,
+        premultipliedAlpha: true,
+        powerPreference: "high-performance"
+      }) || canvas.getContext("experimental-webgl");
+
+      if (!gl) {
+        loadingTitle.textContent = "瀏覽器不支援 WebGL";
+        loadingSub.textContent = "請啟用硬體加速後重新整理";
+        return;
+      }
+
+      var vsSource = [
+        "attribute vec2 aPos;",
+        "attribute vec2 aUv;",
+        "uniform vec2 uScale;",
+        "uniform vec2 uOffset;",
+        "varying vec2 vUv;",
+        "void main() {",
+        "  vUv = aUv;",
+        "  vec2 pos = aPos * uScale + uOffset;",
+        "  gl_Position = vec4(pos, 0.0, 1.0);",
+        "}"
+      ].join("\n");
+
+      var fsSource = [
+        "precision highp float;",
+        "varying vec2 vUv;",
+        "",
+        "uniform sampler2D uColorMap;",
+        "uniform sampler2D uDepthMap;",
+        "uniform sampler2D uNormalMap;",
+        "uniform sampler2D uAlphaMap;",
+        "uniform float uHasAlpha;",
+        "uniform float uHasDepth;",
+        "uniform float uHasNormal;",
+        "uniform int uMode;",
+        "uniform vec2 uTexelSize;",
+        "uniform float uLightingEnabled;",
+        "uniform float uLightAngle;",
+        "uniform vec2 uLightMouseOffset;",
+        "uniform float uLightIntensity;",
+        "uniform float uExposure;",
+        "uniform float uSpecPower;",
+        "",
+        "float getLuma(vec3 c) {",
+        "  return dot(c, vec3(0.299, 0.587, 0.114));",
+        "}",
+        "",
+        "float sampleLuma(vec2 uv) {",
+        "  return getLuma(texture2D(uColorMap, clamp(uv, 0.001, 0.999)).rgb);",
+        "}",
+        "",
+        "vec3 computeSobelNormal(vec2 uv) {",
+        "  vec2 t1 = uTexelSize * 1.15;",
+        "  vec2 t2 = uTexelSize * 2.8;",
+        "",
+        "  float tl = sampleLuma(uv + vec2(-t1.x,  t1.y));",
+        "  float tc = sampleLuma(uv + vec2(  0.0,  t1.y));",
+        "  float tr = sampleLuma(uv + vec2( t1.x,  t1.y));",
+        "  float ml = sampleLuma(uv + vec2(-t1.x,   0.0));",
+        "  float mr = sampleLuma(uv + vec2( t1.x,   0.0));",
+        "  float bl = sampleLuma(uv + vec2(-t1.x, -t1.y));",
+        "  float bc = sampleLuma(uv + vec2(  0.0, -t1.y));",
+        "  float br = sampleLuma(uv + vec2( t1.x, -t1.y));",
+        "",
+        "  float gx1 = (tr + 2.0 * mr + br) - (tl + 2.0 * ml + bl);",
+        "  float gy1 = (tl + 2.0 * tc + tr) - (bl + 2.0 * bc + br);",
+        "",
+        "  float tl2 = sampleLuma(uv + vec2(-t2.x,  t2.y));",
+        "  float tc2 = sampleLuma(uv + vec2(  0.0,  t2.y));",
+        "  float tr2 = sampleLuma(uv + vec2( t2.x,  t2.y));",
+        "  float ml2 = sampleLuma(uv + vec2(-t2.x,   0.0));",
+        "  float mr2 = sampleLuma(uv + vec2( t2.x,   0.0));",
+        "  float bl2 = sampleLuma(uv + vec2(-t2.x, -t2.y));",
+        "  float bc2 = sampleLuma(uv + vec2(  0.0, -t2.y));",
+        "  float br2 = sampleLuma(uv + vec2( t2.x, -t2.y));",
+        "",
+        "  float gx2 = (tr2 + 2.0 * mr2 + br2) - (tl2 + 2.0 * ml2 + bl2);",
+        "  float gy2 = (tl2 + 2.0 * tc2 + tr2) - (bl2 + 2.0 * bc2 + br2);",
+        "",
+        "  float gx = gx1 * 0.55 + gx2 * 0.45;",
+        "  float gy = gy1 * 0.55 + gy2 * 0.45;",
+        "  float strength = 3.2;",
+        "  return normalize(vec3(-gx * strength, gy * strength, 1.0));",
+        "}",
+        "",
+        "float computeEstimatedDepth(vec2 uv) {",
+        "  vec3 bgSample = 0.25 * (",
+        "    texture2D(uColorMap, vec2(0.03, 0.05)).rgb +",
+        "    texture2D(uColorMap, vec2(0.97, 0.05)).rgb +",
+        "    texture2D(uColorMap, vec2(0.03, 0.95)).rgb +",
+        "    texture2D(uColorMap, vec2(0.97, 0.95)).rgb",
+        "  );",
+        "",
+        "  vec2 stepUv = uTexelSize * 3.5;",
+        "  float blurLuma = 0.0;",
+        "  float fgDiff = 0.0;",
+        "  float wSum = 0.0;",
+        "  for (int y = -1; y <= 1; y++) {",
+        "    for (int x = -1; x <= 1; x++) {",
+        "      float w = (x == 0 && y == 0) ? 4.0 : ((x == 0 || y == 0) ? 2.0 : 1.0);",
+        "      vec2 sUv = clamp(uv + vec2(float(x), float(y)) * stepUv, 0.001, 0.999);",
+        "      vec3 sc = texture2D(uColorMap, sUv).rgb;",
+        "      blurLuma += getLuma(sc) * w;",
+        "      fgDiff += length(sc - bgSample) * w;",
+        "      wSum += w;",
+        "    }",
+        "  }",
+        "  blurLuma /= wSum;",
+        "  fgDiff /= wSum;",
+        "",
+        "  float fgMask = smoothstep(0.04, 0.24, fgDiff);",
+        "  vec2 centered = (uv - vec2(0.5, 0.52)) * vec2(1.75, 1.15);",
+        "  float radialPrior = clamp(1.0 - dot(centered, centered) * 0.62, 0.0, 1.0);",
+        "",
+        "  vec3 n = computeSobelNormal(uv);",
+        "  float relief = (n.z - 0.5) * 0.22;",
+        "",
+        "  float depth = mix(0.08 + 0.12 * radialPrior, 0.34 + 0.36 * blurLuma + 0.26 * radialPrior + relief, fgMask);",
+        "  return clamp(depth, 0.0, 1.0);",
+        "}",
+        "",
+        "float sampleBlurLuma(vec2 uv, float radius) {",
+        "  vec2 r = uTexelSize * radius;",
+        "  float c = sampleLuma(uv) * 4.0;",
+        "  float e = (sampleLuma(uv + vec2(r.x, 0.0)) + sampleLuma(uv + vec2(-r.x, 0.0)) +",
+        "             sampleLuma(uv + vec2(0.0, r.y)) + sampleLuma(uv + vec2(0.0, -r.y))) * 2.0;",
+        "  float d = sampleLuma(uv + vec2(r.x, r.y)) + sampleLuma(uv + vec2(-r.x, r.y)) +",
+        "            sampleLuma(uv + vec2(r.x, -r.y)) + sampleLuma(uv + vec2(-r.x, -r.y));",
+        "  return (c + e + d) / 16.0;",
+        "}",
+        "",
+        "// Smooth low-frequency normal for natural studio relighting (prevents plastic/oily highlights)",
+        "vec3 computeSmoothLightNormal(vec2 uv) {",
+        "  vec2 step1 = uTexelSize * 4.5;",
+        "  vec2 step2 = uTexelSize * 9.0;",
+        "  float gx1 = sampleBlurLuma(uv + vec2(step1.x, 0.0), 2.5) - sampleBlurLuma(uv - vec2(step1.x, 0.0), 2.5);",
+        "  float gy1 = sampleBlurLuma(uv + vec2(0.0, step1.y), 2.5) - sampleBlurLuma(uv - vec2(0.0, step1.y), 2.5);",
+        "  float gx2 = sampleBlurLuma(uv + vec2(step2.x, 0.0), 5.0) - sampleBlurLuma(uv - vec2(step2.x, 0.0), 5.0);",
+        "  float gy2 = sampleBlurLuma(uv + vec2(0.0, step2.y), 5.0) - sampleBlurLuma(uv - vec2(0.0, step2.y), 5.0);",
+        "  float gx = gx1 * 0.45 + gx2 * 0.55;",
+        "  float gy = gy1 * 0.45 + gy2 * 0.55;",
+        "  return normalize(vec3(-gx * 1.35, -gy * 1.35, 1.0));",
+        "}",
+        "",
+        "void main() {",
+        "  float alpha = 1.0;",
+        "  if (uHasAlpha > 0.5) {",
+        "    alpha = smoothstep(0.08, 0.92, texture2D(uAlphaMap, vUv).r);",
+        "    if (alpha < 0.004) discard;",
+        "  }",
+        "",
+        "  vec3 baseColor = texture2D(uColorMap, vUv).rgb;",
+        "  // Subtle edge de-fringing so bright wall pixels do not create a halo on dark studio backdrop",
+        "  if (uHasAlpha > 0.5 && alpha < 0.88) {",
+        "    baseColor *= mix(0.72, 1.0, smoothstep(0.1, 0.88, alpha));",
+        "  }",
+        "",
+        "  vec3 detailNormal = (uHasNormal > 0.5)",
+        "    ? normalize(texture2D(uNormalMap, vUv).rgb * 2.0 - 1.0)",
+        "    : computeSobelNormal(vUv);",
+        "",
+        "  if (uMode == 1) {",
+        "    float d = (uHasDepth > 0.5)",
+        "      ? getLuma(texture2D(uDepthMap, vUv).rgb)",
+        "      : computeEstimatedDepth(vUv);",
+        "    if (uHasAlpha > 0.5 && uHasDepth < 0.5) {",
+        "      vec2 c = (vUv - vec2(0.5, 0.52)) * vec2(1.6, 1.05);",
+        "      float vol = clamp(1.0 - dot(c, c) * 0.55, 0.0, 1.0);",
+        "      d = clamp(0.28 + 0.42 * getLuma(baseColor) + 0.30 * vol, 0.0, 1.0);",
+        "    }",
+        "    d = smoothstep(0.04, 0.96, d);",
+        "    gl_FragColor = vec4(vec3(d) * alpha, alpha);",
+        "    return;",
+        "  }",
+        "",
+        "  if (uMode == 2) {",
+        "    gl_FragColor = vec4((detailNormal * 0.5 + 0.5) * alpha, alpha);",
+        "    return;",
+        "  }",
+        "",
+        "  if (uLightingEnabled < 0.5) {",
+        "    vec3 exposed = clamp(baseColor * uExposure, 0.0, 1.0);",
+        "    gl_FragColor = vec4(exposed * alpha, alpha);",
+        "    return;",
+        "  }",
+        "",
+        "  vec3 normal = (uHasNormal > 0.5) ? detailNormal : computeSmoothLightNormal(vUv);",
+        "  vec3 linColor = pow(max(baseColor, vec3(0.0001)), vec3(2.2));",
+        "  float lx = cos(uLightAngle) * 1.15 + uLightMouseOffset.x * 0.6;",
+        "  float ly = sin(uLightAngle) * 0.85 + 0.25 + uLightMouseOffset.y * 0.6;",
+        "  vec3 lightPos = vec3(lx, ly, 1.35);",
+        "  vec3 fragPos = vec3((vUv - 0.5) * 2.0, 0.0);",
+        "  vec3 L = normalize(lightPos - fragPos);",
+        "  vec3 V = vec3(0.0, 0.0, 1.0);",
+        "  vec3 H = normalize(L + V);",
+        "",
+        "  vec3 Lrim = normalize(vec3(-lx, 0.35, 0.7));",
+        "  float rimDiff = max(dot(normal, Lrim), 0.0);",
+        "  float NdotL = max(dot(normal, L), 0.0);",
+        "  float NdotH = max(dot(normal, H), 0.0);",
+        "  float spec = pow(NdotH, max(uSpecPower, 4.0));",
+        "",
+        "  float dist = length(lightPos - fragPos);",
+        "  float atten = 1.0 / (0.85 + 0.16 * dist * dist);",
+        "  float specMask = smoothstep(0.22, 0.78, getLuma(baseColor));",
+        "",
+        "  vec3 ambient = linColor * (0.68 + 0.05 * normal.y);",
+        "  vec3 keyDiffuse = linColor * vec3(1.03, 0.99, 0.95) * NdotL * uLightIntensity * atten * 0.50;",
+        "  vec3 rimDiffuse = linColor * vec3(0.78, 0.90, 1.0) * rimDiff * (0.09 + 0.07 * uLightIntensity);",
+        "  vec3 specTint = mix(linColor, vec3(1.0, 0.98, 0.95), 0.45);",
+        "  vec3 specular = specTint * spec * uLightIntensity * specMask * atten * 0.10;",
+        "",
+        "  vec3 lit = (ambient + keyDiffuse + rimDiffuse + specular) * uExposure;",
+        "  lit = lit / (vec3(1.0) + lit * 0.12);",
+        "  vec3 finalColor = pow(clamp(lit, 0.0, 1.0), vec3(1.0 / 2.2));",
+        "  gl_FragColor = vec4(finalColor * alpha, alpha);",
+        "}"
+      ].join("\n");
+
+      function compileShader(type, src) {
+        var s = gl.createShader(type);
+        gl.shaderSource(s, src);
+        gl.compileShader(s);
+        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+          throw new Error(gl.getShaderInfoLog(s));
+        }
+        return s;
+      }
+
+      var program = gl.createProgram();
+      gl.attachShader(program, compileShader(gl.VERTEX_SHADER, vsSource));
+      gl.attachShader(program, compileShader(gl.FRAGMENT_SHADER, fsSource));
+      gl.linkProgram(program);
+      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+        throw new Error(gl.getProgramInfoLog(program));
+      }
+      gl.useProgram(program);
+
+      // Quad geometry: [x, y, u, v]
+      var quadVerts = new Float32Array([
+        -1, -1, 0, 0,
+         1, -1, 1, 0,
+        -1,  1, 0, 1,
+         1,  1, 1, 1
+      ]);
+      var vbo = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+      gl.bufferData(gl.ARRAY_BUFFER, quadVerts, gl.STATIC_DRAW);
+
+      var aPosLoc = gl.getAttribLocation(program, "aPos");
+      var aUvLoc = gl.getAttribLocation(program, "aUv");
+      gl.enableVertexAttribArray(aPosLoc);
+      gl.vertexAttribPointer(aPosLoc, 2, gl.FLOAT, false, 16, 0);
+      gl.enableVertexAttribArray(aUvLoc);
+      gl.vertexAttribPointer(aUvLoc, 2, gl.FLOAT, false, 16, 8);
+
+      // Uniform locations
+      var loc = {
+        uScale: gl.getUniformLocation(program, "uScale"),
+        uOffset: gl.getUniformLocation(program, "uOffset"),
+        uColorMap: gl.getUniformLocation(program, "uColorMap"),
+        uDepthMap: gl.getUniformLocation(program, "uDepthMap"),
+        uNormalMap: gl.getUniformLocation(program, "uNormalMap"),
+        uAlphaMap: gl.getUniformLocation(program, "uAlphaMap"),
+        uHasAlpha: gl.getUniformLocation(program, "uHasAlpha"),
+        uHasDepth: gl.getUniformLocation(program, "uHasDepth"),
+        uHasNormal: gl.getUniformLocation(program, "uHasNormal"),
+        uMode: gl.getUniformLocation(program, "uMode"),
+        uTexelSize: gl.getUniformLocation(program, "uTexelSize"),
+        uLightingEnabled: gl.getUniformLocation(program, "uLightingEnabled"),
+        uLightAngle: gl.getUniformLocation(program, "uLightAngle"),
+        uLightMouseOffset: gl.getUniformLocation(program, "uLightMouseOffset"),
+        uLightIntensity: gl.getUniformLocation(program, "uLightIntensity"),
+        uExposure: gl.getUniformLocation(program, "uExposure"),
+        uSpecPower: gl.getUniformLocation(program, "uSpecPower")
+      };
+
+      // Single reusable textures (Memory-optimized: swap image via texImage2D)
+      function createTextureUnit(unitIdx) {
+        var tex = gl.createTexture();
+        gl.activeTexture(gl.TEXTURE0 + unitIdx);
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        var pixel = new Uint8Array([22, 26, 32, 255]);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+        return tex;
+      }
+
+      var colorTex = createTextureUnit(0);
+      var depthTex = createTextureUnit(1);
+      var normalTex = createTextureUnit(2);
+      var alphaTex = createTextureUnit(3);
+
+      gl.uniform1i(loc.uColorMap, 0);
+      gl.uniform1i(loc.uDepthMap, 1);
+      gl.uniform1i(loc.uNormalMap, 2);
+      gl.uniform1i(loc.uAlphaMap, 3);
+
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+
+      function uploadTexture(tex, unitIdx, img) {
+        gl.activeTexture(gl.TEXTURE0 + unitIdx);
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+      }
+
+      // ---------- Layout & Aspect Fit ----------
+      var baseScaleX = 0.5;
+      var baseScaleY = 0.8;
+      var baseOffsetY = 0.08;
+
+      function updateLayout() {
+        var vw = window.innerWidth;
+        var vh = window.innerHeight;
+        var dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.round(vw * dpr);
+        canvas.height = Math.round(vh * dpr);
+        gl.viewport(0, 0, canvas.width, canvas.height);
+
+        var viewAspect = vw / vh;
+        var mediaAspect = state.mediaWidth / state.mediaHeight;
+
+        // Reserve bottom space for dock (~142px) and top padding (~24px)
+        var usableHeightFrac = Math.max(0.55, (vh - 156) / vh);
+        var scaleY = usableHeightFrac;
+        var scaleX = (scaleY * mediaAspect) / viewAspect;
+
+        if (scaleX > 0.94) {
+          scaleX = 0.94;
+          scaleY = (scaleX * viewAspect) / mediaAspect;
+        }
+
+        baseScaleX = scaleX;
+        baseScaleY = scaleY;
+        baseOffsetY = Math.min(0.16, 110 / vh);
+      }
+
+      function clampPan() {
+        if (state.targetZoom <= 1.005) {
+          state.targetPanX = 0;
+          state.targetPanY = 0;
+          return;
+        }
+        var maxPanX = baseScaleX * (state.targetZoom - 1.0) * 0.95;
+        var maxPanY = baseScaleY * (state.targetZoom - 1.0) * 0.95;
+        state.targetPanX = Math.max(-maxPanX, Math.min(maxPanX, state.targetPanX));
+        state.targetPanY = Math.max(-maxPanY, Math.min(maxPanY, state.targetPanY));
+      }
+
+      window.addEventListener("resize", updateLayout);
+
+      // ---------- Frame Application ----------
+      function applyFrameForAngle(deg) {
+        if (!state.frameCount) return;
+        var norm = normalizeAngle(deg);
+        var idx = Math.floor((norm / 360) * state.frameCount) % state.frameCount;
+        if (idx !== state.currentFrameIdx && colorFrames[idx]) {
+          state.currentFrameIdx = idx;
+          uploadTexture(colorTex, 0, colorFrames[idx]);
+          if (state.hasAlpha && alphaFrames[idx]) {
+            uploadTexture(alphaTex, 3, alphaFrames[idx]);
+          }
+          if (state.hasDepth && depthFrames[idx]) {
+            uploadTexture(depthTex, 1, depthFrames[idx]);
+          }
+          if (state.hasNormal && normalFrames[idx]) {
+            uploadTexture(normalTex, 2, normalFrames[idx]);
+          }
+        }
+
+        var rounded = Math.round(norm) % 360;
+        angleSlider.value = rounded;
+        updateSliderFill(angleSlider);
+        angleValue.textContent = formatAngleLabel(rounded);
+        thumbAngle.textContent = rounded + "°";
+      }
+
+      // ---------- Asset Loading ----------
+      function loadImageArray(dataUrls, onProgress) {
+        return new Promise(function (resolve) {
+          if (!Array.isArray(dataUrls) || dataUrls.length === 0) {
+            resolve([]);
+            return;
+          }
+          var total = dataUrls.length;
+          var loaded = 0;
+          var imgs = new Array(total);
+          dataUrls.forEach(function (src, i) {
+            var img = new Image();
+            img.onload = img.onerror = function () {
+              imgs[i] = img;
+              loaded++;
+              if (onProgress) onProgress(loaded, total);
+              if (loaded === total) resolve(imgs);
+            };
+            img.src = src;
+          });
+        });
+      }
+
+      function extractFramesFromVideoDataUrl(videoDataUrl, targetFrames, onProgress) {
+        return new Promise(function (resolve, reject) {
+          var video = document.createElement("video");
+          video.muted = true;
+          video.playsInline = true;
+          video.preload = "auto";
+          video.src = videoDataUrl;
+
+          video.onerror = function () {
+            reject(new Error("無法解碼備援影片資料"));
+          };
+
+          video.onloadedmetadata = function () {
+            var duration = video.duration || 1;
+            var vw = video.videoWidth || 720;
+            var vh = video.videoHeight || 1280;
+            var scale = Math.min(1, 1080 / Math.max(vw, vh));
+            var cw = Math.round((vw * scale) / 2) * 2;
+            var ch = Math.round((vh * scale) / 2) * 2;
+
+            var c = document.createElement("canvas");
+            c.width = cw;
+            c.height = ch;
+            var ctx = c.getContext("2d");
+
+            var results = [];
+            var current = 0;
+
+            function captureNext() {
+              if (current >= targetFrames) {
+                resolve(results);
+                return;
+              }
+              video.currentTime = (current / targetFrames) * duration;
+            }
+
+            video.onseeked = function () {
+              ctx.drawImage(video, 0, 0, cw, ch);
+              var img = new Image();
+              img.onload = function () {
+                results.push(img);
+                current++;
+                if (onProgress) onProgress(current, targetFrames);
+                captureNext();
+              };
+              img.src = c.toDataURL("image/jpeg", 0.85);
+            };
+
+            captureNext();
+          };
+        });
+      }
+
+      var decodedLibraryCache = {};
+      var activeLibraryIndex = 0;
+      var isSwitchingCharacter = false;
+
+      function showLoader(title) {
+        loadingTitle.textContent = title || "正在載入 360° 影格素材";
+        loadingSub.textContent = "0%";
+        loadingBar.style.width = "0%";
+        loadingOverlay.style.display = "flex";
+        loadingOverlay.style.opacity = "1";
+      }
+
+      function hideLoader() {
+        loadingOverlay.style.opacity = "0";
+        setTimeout(function () {
+          loadingOverlay.style.display = "none";
+        }, 240);
+      }
+
+      function loadScriptFile(src) {
+        return new Promise(function (resolve, reject) {
+          var s = document.createElement("script");
+          s.src = src;
+          s.onload = function () { resolve(); };
+          s.onerror = function () { reject(new Error("無法讀取素材檔案：" + src)); };
+          document.head.appendChild(s);
+        });
+      }
+
+      function buildCutoutThumb(colorImg, alphaImg, w, h) {
+        var tc = document.createElement("canvas");
+        tc.width = 168;
+        tc.height = 168;
+        var tctx = tc.getContext("2d");
+        var cropSize = Math.min(w, h);
+        var sx = (w - cropSize) * 0.5;
+        var mc = document.createElement("canvas");
+        mc.width = 168;
+        mc.height = 168;
+        var mctx = mc.getContext("2d");
+        mctx.drawImage(colorImg, sx, 0, cropSize, cropSize, 0, 0, 168, 168);
+        var mImg = mctx.getImageData(0, 0, 168, 168);
+        var ac = document.createElement("canvas");
+        ac.width = 168;
+        ac.height = 168;
+        var actx = ac.getContext("2d");
+        actx.drawImage(alphaImg, sx, 0, cropSize, cropSize, 0, 0, 168, 168);
+        var aImg = actx.getImageData(0, 0, 168, 168);
+        for (var p = 0; p < mImg.data.length; p += 4) {
+          mImg.data[p + 3] = aImg.data[p];
+        }
+        mctx.putImageData(mImg, 0, 0);
+        tctx.fillStyle = "#161a20";
+        tctx.fillRect(0, 0, 168, 168);
+        tctx.drawImage(mc, 0, 0);
+        return tc.toDataURL("image/jpeg", 0.9);
+      }
+
+      function applyDecodedBundle(bundle, displayName) {
+        colorFrames = bundle.colorFrames;
+        alphaFrames = bundle.alphaFrames || [];
+        depthFrames = bundle.depthFrames || [];
+        normalFrames = bundle.normalFrames || [];
+        state.hasAlpha = alphaFrames.length > 0;
+        state.hasDepth = depthFrames.length > 0;
+        state.hasNormal = normalFrames.length > 0;
+        state.frameCount = colorFrames.length;
+        state.mediaWidth = bundle.width;
+        state.mediaHeight = bundle.height;
+        state.currentFrameIdx = -1;
+        thumbPreview.src = bundle.thumb;
+        hudFrameInfo.textContent = (displayName ? displayName + " • " : "") + state.frameCount + " 幀 • " + state.mediaWidth + "×" + state.mediaHeight;
+        updateLayout();
+        applyFrameForAngle(state.angleDeg);
+      }
+
+      function renderCharacterSwitcher() {
+        var lib = window.TURNTABLE_LIBRARY;
+        if (!Array.isArray(lib) || lib.length <= 1) {
+          charSwitcher.classList.remove("visible");
+          return;
+        }
+        charSwitcher.innerHTML = "";
+        lib.forEach(function (item, idx) {
+          var btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "char-btn" + (idx === activeLibraryIndex ? " active" : "");
+          btn.title = item.source || item.name;
+          var imgHtml = item.thumb ? '<img src="' + item.thumb + '" alt="" />' : "";
+          btn.innerHTML = imgHtml + "<span>" + item.name + "</span>";
+          btn.addEventListener("click", function () {
+            if (idx !== activeLibraryIndex && !isSwitchingCharacter) {
+              switchCharacter(idx);
+            }
+          });
+          charSwitcher.appendChild(btn);
+        });
+        charSwitcher.classList.add("visible");
+      }
+
+      async function switchCharacter(idx) {
+        var lib = window.TURNTABLE_LIBRARY;
+        if (!Array.isArray(lib) || !lib[idx]) return;
+        isSwitchingCharacter = true;
+        activeLibraryIndex = idx;
+        renderCharacterSwitcher();
+        var item = lib[idx];
+
+        try {
+          if (decodedLibraryCache[item.id]) {
+            applyDecodedBundle(decodedLibraryCache[item.id], item.name);
+            isSwitchingCharacter = false;
+            return;
+          }
+
+          showLoader("正在載入 " + item.name);
+          window.TURNTABLE_CACHE = window.TURNTABLE_CACHE || {};
+          if (!window.TURNTABLE_CACHE[item.id]) {
+            loadingSub.textContent = "讀取素材套件...";
+            await loadScriptFile(item.file);
+          }
+          var raw = window.TURNTABLE_CACHE[item.id];
+          if (!raw || !Array.isArray(raw.frames) || raw.frames.length === 0) {
+            throw new Error("素材套件格式不正確：" + item.file);
+          }
+
+          var cImgs = await loadImageArray(raw.frames, function (done, total) {
+            var pct = Math.round((done / total) * (raw.alphaFrames ? 50 : 100));
+            loadingBar.style.width = pct + "%";
+            loadingSub.textContent = "解碼影格 " + done + " / " + total + " (" + pct + "%)";
+          });
+
+          var aImgs = [];
+          if (Array.isArray(raw.alphaFrames) && raw.alphaFrames.length > 0) {
+            aImgs = await loadImageArray(raw.alphaFrames, function (done, total) {
+              var pct = 50 + Math.round((done / total) * 50);
+              loadingBar.style.width = pct + "%";
+              loadingSub.textContent = "載入去背遮罩 " + done + " / " + total + " (" + pct + "%)";
+            });
+          }
+
+          var dImgs = Array.isArray(raw.depthFrames) ? await loadImageArray(raw.depthFrames) : [];
+          var nImgs = Array.isArray(raw.normalFrames) ? await loadImageArray(raw.normalFrames) : [];
+
+          var w = (cImgs[0] && cImgs[0].naturalWidth) || item.width || 608;
+          var h = (cImgs[0] && cImgs[0].naturalHeight) || item.height || 1080;
+          var thumb = item.thumb || (aImgs[0] ? buildCutoutThumb(cImgs[0], aImgs[0], w, h) : cImgs[0].src);
+
+          var bundle = {
+            colorFrames: cImgs,
+            alphaFrames: aImgs,
+            depthFrames: dImgs,
+            normalFrames: nImgs,
+            width: w,
+            height: h,
+            thumb: thumb
+          };
+          decodedLibraryCache[item.id] = bundle;
+          applyDecodedBundle(bundle, item.name);
+          hideLoader();
+        } catch (err) {
+          loadingTitle.textContent = "切換角色失敗";
+          loadingSub.textContent = err && err.message ? err.message : String(err);
+        } finally {
+          isSwitchingCharacter = false;
+        }
+      }
+
+      async function initAssets() {
+        try {
+          if (Array.isArray(window.TURNTABLE_LIBRARY) && window.TURNTABLE_LIBRARY.length > 0) {
+            renderCharacterSwitcher();
+            await switchCharacter(0);
+            return;
+          }
+
+          var hasFrameArray = Array.isArray(window.TURNTABLE_FRAMES) && window.TURNTABLE_FRAMES.length > 0;
+          var hasFallbackVideo = typeof window.TURNTABLE_VIDEO === "string" && window.TURNTABLE_VIDEO.length > 0;
+
+          if (!hasFrameArray && !hasFallbackVideo) {
+            loadingTitle.textContent = "找不到影格資料 (assets-data.js)";
+            loadingSub.textContent = "請確認 assets-data.js 與 index.html 在同資料夾";
+            return;
+          }
+
+          if (hasFrameArray) {
+            colorFrames = await loadImageArray(window.TURNTABLE_FRAMES, function (done, total) {
+              var pct = Math.round((done / total) * 100);
+              loadingBar.style.width = pct + "%";
+              loadingSub.textContent = "載入影格 " + done + " / " + total + " (" + pct + "%)";
+            });
+
+            if (Array.isArray(window.ALPHA_FRAMES) && window.ALPHA_FRAMES.length > 0) {
+              loadingTitle.textContent = "正在載入去背遮罩";
+              alphaFrames = await loadImageArray(window.ALPHA_FRAMES, function (done, total) {
+                var pct = Math.round((done / total) * 100);
+                loadingBar.style.width = pct + "%";
+                loadingSub.textContent = "載入去背遮罩 " + done + " / " + total + " (" + pct + "%)";
+              });
+            }
+
+            if (Array.isArray(window.DEPTH_FRAMES) && window.DEPTH_FRAMES.length > 0) {
+              depthFrames = await loadImageArray(window.DEPTH_FRAMES);
+            }
+
+            if (Array.isArray(window.NORMAL_FRAMES) && window.NORMAL_FRAMES.length > 0) {
+              normalFrames = await loadImageArray(window.NORMAL_FRAMES);
+            }
+          } else if (hasFallbackVideo) {
+            loadingTitle.textContent = "正在從影片擷取 72 幀";
+            colorFrames = await extractFramesFromVideoDataUrl(window.TURNTABLE_VIDEO, 72, function (done, total) {
+              var pct = Math.round((done / total) * 100);
+              loadingBar.style.width = pct + "%";
+              loadingSub.textContent = "解碼進度 " + done + " / " + total + " (" + pct + "%)";
+            });
+          }
+
+          var w = (colorFrames[0] && colorFrames[0].naturalWidth) || (window.TURNTABLE_META && window.TURNTABLE_META.width) || 608;
+          var h = (colorFrames[0] && colorFrames[0].naturalHeight) || (window.TURNTABLE_META && window.TURNTABLE_META.height) || 1080;
+          var thumb = (alphaFrames[0] && colorFrames[0]) ? buildCutoutThumb(colorFrames[0], alphaFrames[0], w, h) : (colorFrames[0] ? colorFrames[0].src : "");
+          applyDecodedBundle({
+            colorFrames: colorFrames,
+            alphaFrames: alphaFrames,
+            depthFrames: depthFrames,
+            normalFrames: normalFrames,
+            width: w,
+            height: h,
+            thumb: thumb
+          }, "");
+          hideLoader();
+        } catch (err) {
+          loadingTitle.textContent = "載入失敗";
+          loadingSub.textContent = err && err.message ? err.message : String(err);
+        }
+      }
+
+      // ---------- UI Controls Wiring ----------
+      function syncAutoOrbitUI() {
+        autoOrbitBtn.classList.toggle("active", state.autoOrbit);
+        if (state.autoOrbit) {
+          autoOrbitIcon.innerHTML =
+            '<rect x="6" y="4" width="4" height="16" rx="1"></rect><rect x="14" y="4" width="4" height="16" rx="1"></rect>';
+        } else {
+          autoOrbitIcon.innerHTML = '<polygon points="6,4 20,12 6,20"></polygon>';
+        }
+      }
+
+      function syncZoomUI() {
+        var isZoomed = state.targetZoom > 1.15;
+        zoomBtn.classList.toggle("active", isZoomed);
+        zoomBtnLabel.textContent = isZoomed ? "還原 1.0x" : "放大觀察";
+        hudZoomBadge.classList.toggle("visible", isZoomed);
+        if (isZoomed) {
+          hudZoomBadge.textContent = state.targetZoom.toFixed(1) + "x（右鍵或 Shift+拖曳平移）";
+        }
+      }
+
+      function syncLightingUI() {
+        lightToggle.classList.toggle("active", state.lightingEnabled);
+        lightToggle.setAttribute("aria-checked", state.lightingEnabled ? "true" : "false");
+        lightAngleSlider.disabled = !state.lightingEnabled;
+        lightIntensitySlider.disabled = !state.lightingEnabled;
+        specPowerSlider.disabled = !state.lightingEnabled;
+      }
+
+      angleSlider.addEventListener("input", function () {
+        state.autoOrbit = false;
+        syncAutoOrbitUI();
+        state.targetAngleDeg = parseFloat(angleSlider.value);
+        state.angleDeg = state.targetAngleDeg;
+        applyFrameForAngle(state.angleDeg);
+      });
+
+      lightToggle.addEventListener("click", function () {
+        state.lightingEnabled = !state.lightingEnabled;
+        syncLightingUI();
+      });
+
+      lightAngleSlider.addEventListener("input", function () {
+        state.lightAngleDeg = parseFloat(lightAngleSlider.value);
+        lightAngleValue.textContent = Math.round(state.lightAngleDeg) + "°";
+        updateSliderFill(lightAngleSlider);
+      });
+
+      exposureSlider.addEventListener("input", function () {
+        state.exposure = parseFloat(exposureSlider.value);
+        exposureValue.textContent = state.exposure.toFixed(2);
+        updateSliderFill(exposureSlider);
+      });
+
+      speedSlider.addEventListener("input", function () {
+        state.speed = parseFloat(speedSlider.value);
+        speedValue.textContent = state.speed.toFixed(1) + "x";
+        updateSliderFill(speedSlider);
+      });
+
+      lightIntensitySlider.addEventListener("input", function () {
+        state.lightIntensity = parseFloat(lightIntensitySlider.value);
+        lightIntensityValue.textContent = state.lightIntensity.toFixed(2);
+        updateSliderFill(lightIntensitySlider);
+      });
+
+      specPowerSlider.addEventListener("input", function () {
+        state.specPower = parseFloat(specPowerSlider.value);
+        specPowerValue.textContent = Math.round(state.specPower);
+        updateSliderFill(specPowerSlider);
+      });
+
+      autoOrbitBtn.addEventListener("click", function () {
+        state.autoOrbit = !state.autoOrbit;
+        syncAutoOrbitUI();
+      });
+
+      modeBtns.forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var m = parseInt(btn.getAttribute("data-mode"), 10);
+          state.mode = m;
+          modeBtns.forEach(function (b) {
+            b.classList.toggle("active", parseInt(b.getAttribute("data-mode"), 10) === m);
+          });
+        });
+      });
+
+      zoomBtn.addEventListener("click", function () {
+        if (state.targetZoom > 1.15) {
+          state.targetZoom = 1.0;
+          state.targetPanX = 0;
+          state.targetPanY = 0;
+        } else {
+          state.targetZoom = 2.2;
+        }
+        clampPan();
+        syncZoomUI();
+      });
+
+      thumbResetBtn.addEventListener("click", function () {
+        state.targetAngleDeg = 0;
+        state.targetZoom = 1.0;
+        state.targetPanX = 0;
+        state.targetPanY = 0;
+        syncZoomUI();
+      });
+
+      [angleSlider, lightAngleSlider, exposureSlider, speedSlider, lightIntensitySlider, specPowerSlider].forEach(updateSliderFill);
+      syncAutoOrbitUI();
+      syncLightingUI();
+      syncZoomUI();
+
+      // ---------- Pointer / Wheel / Touch Interaction ----------
+      var isDragging = false;
+      var isPanning = false;
+      var lastX = 0;
+      var lastY = 0;
+      var pinchStartDist = 0;
+      var pinchStartZoom = 1.0;
+
+      viewport.addEventListener("contextmenu", function (e) {
+        e.preventDefault();
+      });
+
+      viewport.addEventListener("mousedown", function (e) {
+        if (e.button === 2 || (e.button === 0 && e.shiftKey)) {
+          if (state.targetZoom > 1.02) {
+            isPanning = true;
+            viewport.classList.add("panning");
+          }
+        } else if (e.button === 0) {
+          isDragging = true;
+          viewport.classList.add("dragging");
+          if (state.autoOrbit) {
+            state.autoOrbit = false;
+            syncAutoOrbitUI();
+          }
+        }
+        lastX = e.clientX;
+        lastY = e.clientY;
+      });
+
+      window.addEventListener("mousemove", function (e) {
+        var nx = (e.clientX / window.innerWidth) * 2 - 1;
+        var ny = -((e.clientY / window.innerHeight) * 2 - 1);
+        state.targetMouseLightX = nx * 0.5;
+        state.targetMouseLightY = ny * 0.5;
+
+        if (!isDragging && !isPanning) return;
+        var dx = e.clientX - lastX;
+        var dy = e.clientY - lastY;
+        lastX = e.clientX;
+        lastY = e.clientY;
+
+        if (isPanning) {
+          state.targetPanX += (dx / window.innerWidth) * 2.0;
+          state.targetPanY -= (dy / window.innerHeight) * 2.0;
+          clampPan();
+        } else if (isDragging) {
+          var sensitivity = 360 / Math.max(window.innerWidth * 0.55, 340);
+          state.targetAngleDeg = normalizeAngle(state.targetAngleDeg + dx * sensitivity);
+        }
+      });
+
+      window.addEventListener("mouseup", function () {
+        isDragging = false;
+        isPanning = false;
+        viewport.classList.remove("dragging", "panning");
+      });
+
+      viewport.addEventListener("wheel", function (e) {
+        e.preventDefault();
+        var zoomFactor = e.deltaY < 0 ? 1.12 : 0.89;
+        state.targetZoom = Math.max(1.0, Math.min(4.0, state.targetZoom * zoomFactor));
+        clampPan();
+        syncZoomUI();
+      }, { passive: false });
+
+      viewport.addEventListener("dblclick", function () {
+        if (state.targetZoom > 1.15) {
+          state.targetZoom = 1.0;
+          state.targetPanX = 0;
+          state.targetPanY = 0;
+        } else {
+          state.targetZoom = 2.2;
+        }
+        clampPan();
+        syncZoomUI();
+      });
+
+      viewport.addEventListener("touchstart", function (e) {
+        if (e.touches.length === 1) {
+          isDragging = true;
+          lastX = e.touches[0].clientX;
+          lastY = e.touches[0].clientY;
+          if (state.autoOrbit) {
+            state.autoOrbit = false;
+            syncAutoOrbitUI();
+          }
+        } else if (e.touches.length === 2) {
+          isDragging = false;
+          var dx = e.touches[0].clientX - e.touches[1].clientX;
+          var dy = e.touches[0].clientY - e.touches[1].clientY;
+          pinchStartDist = Math.hypot(dx, dy);
+          pinchStartZoom = state.targetZoom;
+        }
+      }, { passive: true });
+
+      viewport.addEventListener("touchmove", function (e) {
+        if (e.touches.length === 1 && isDragging) {
+          var dx = e.touches[0].clientX - lastX;
+          lastX = e.touches[0].clientX;
+          var sensitivity = 360 / Math.max(window.innerWidth * 0.75, 280);
+          state.targetAngleDeg = normalizeAngle(state.targetAngleDeg + dx * sensitivity);
+        } else if (e.touches.length === 2 && pinchStartDist > 0) {
+          e.preventDefault();
+          var dist = Math.hypot(
+            e.touches[0].clientX - e.touches[1].clientX,
+            e.touches[0].clientY - e.touches[1].clientY
+          );
+          state.targetZoom = Math.max(1.0, Math.min(4.0, pinchStartZoom * (dist / pinchStartDist)));
+          clampPan();
+          syncZoomUI();
+        }
+      }, { passive: false });
+
+      viewport.addEventListener("touchend", function () {
+        isDragging = false;
+        pinchStartDist = 0;
+      });
+
+      window.addEventListener("keydown", function (e) {
+        if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
+        if (e.code === "Space") {
+          e.preventDefault();
+          state.autoOrbit = !state.autoOrbit;
+          syncAutoOrbitUI();
+        } else if (e.code === "ArrowRight") {
+          state.autoOrbit = false;
+          syncAutoOrbitUI();
+          state.targetAngleDeg = normalizeAngle(state.targetAngleDeg + (360 / Math.max(state.frameCount, 72)));
+        } else if (e.code === "ArrowLeft") {
+          state.autoOrbit = false;
+          syncAutoOrbitUI();
+          state.targetAngleDeg = normalizeAngle(state.targetAngleDeg - (360 / Math.max(state.frameCount, 72)));
+        } else if (e.key === "1" || e.key === "2" || e.key === "3") {
+          var idx = parseInt(e.key, 10) - 1;
+          if (modeBtns[idx]) modeBtns[idx].click();
+        } else if (e.key === "r" || e.key === "R") {
+          state.targetZoom = 1.0;
+          state.targetPanX = 0;
+          state.targetPanY = 0;
+          syncZoomUI();
+        }
+      });
+
+      // ---------- Animation Loop ----------
+      var prevTime = performance.now();
+
+      function animate(now) {
+        requestAnimationFrame(animate);
+        var dt = Math.min((now - prevTime) / 1000, 0.1);
+        prevTime = now;
+
+        if (state.autoOrbit && state.frameCount > 0) {
+          state.targetAngleDeg = normalizeAngle(state.targetAngleDeg + 36.0 * state.speed * dt);
+        }
+
+        var diff = state.targetAngleDeg - state.angleDeg;
+        if (diff > 180) diff -= 360;
+        if (diff < -180) diff += 360;
+        state.angleDeg = normalizeAngle(state.angleDeg + diff * Math.min(1, dt * 16));
+
+        if (state.frameCount > 0) {
+          applyFrameForAngle(state.angleDeg);
+        }
+
+        var lerpFactor = Math.min(1, dt * 12);
+        state.zoom += (state.targetZoom - state.zoom) * lerpFactor;
+        state.panX += (state.targetPanX - state.panX) * lerpFactor;
+        state.panY += (state.targetPanY - state.panY) * lerpFactor;
+
+        state.mouseLightOffsetX += (state.targetMouseLightX - state.mouseLightOffsetX) * Math.min(1, dt * 6);
+        state.mouseLightOffsetY += (state.targetMouseLightY - state.mouseLightOffsetY) * Math.min(1, dt * 6);
+
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+
+        if (state.frameCount > 0) {
+          gl.uniform2f(loc.uScale, baseScaleX * state.zoom, baseScaleY * state.zoom);
+          gl.uniform2f(loc.uOffset, state.panX, baseOffsetY + state.panY);
+          gl.uniform1f(loc.uHasAlpha, state.hasAlpha ? 1.0 : 0.0);
+          gl.uniform1f(loc.uHasDepth, state.hasDepth ? 1.0 : 0.0);
+          gl.uniform1f(loc.uHasNormal, state.hasNormal ? 1.0 : 0.0);
+          gl.uniform1i(loc.uMode, state.mode);
+          gl.uniform2f(loc.uTexelSize, 1.0 / state.mediaWidth, 1.0 / state.mediaHeight);
+          gl.uniform1f(loc.uLightingEnabled, state.lightingEnabled ? 1.0 : 0.0);
+          gl.uniform1f(loc.uLightAngle, (state.lightAngleDeg * Math.PI) / 180);
+          gl.uniform2f(loc.uLightMouseOffset, state.mouseLightOffsetX, state.mouseLightOffsetY);
+          gl.uniform1f(loc.uLightIntensity, state.lightIntensity);
+          gl.uniform1f(loc.uExposure, state.exposure);
+          gl.uniform1f(loc.uSpecPower, state.specPower);
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        }
+      }
+
+      updateLayout();
+      initAssets();
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>
