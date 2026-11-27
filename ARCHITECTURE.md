@@ -8,17 +8,18 @@
 2. **零外部網路依賴**：所有 CSS 樣式與 WebGL1 著色器管線完全內嵌於 `index.html`，確保在無網路或受限環境下皆可即時啟動。
 3. **增量分檔載入（Lazy Bundle Loading）**：透過輕量化的 `assets-data.js` 清單與按需載入的 `assets/<id>.js` 分檔，避免多支角色影片造成啟動卡頓。
 4. **固定 GPU 紋理記憶體**：前端僅建立 4 個 `WebGLTexture` 物件，旋轉影格時僅以 `gl.texImage2D` 替換影像內容，避免 80 幀同時駐留顯存。
+5. **版本控制與離線素材分離**：透過 `.gitignore` 忽略僅供轉檔的 `videos/` 與 `.venv/`，並完整保留執行期所需的 `index.html`、`assets-data.js` 與 `assets/`。
 
 ## 2. 系統架構總覽
 
 ```mermaid
 flowchart LR
-  subgraph Offline["離線預處理管線 (build_turntable.py / ffmpeg)"]
-    V["原始環繞影片 (.mp4 / .mov / .webm)"] --> P["ffprobe 媒體探測"]
+  subgraph Offline["離線預處理管線 (videos/ + build_turntable.py)"]
+    V["原始環繞影片 (videos/*.mp4 / *.webm)"] --> P["ffprobe 媒體探測"]
     P --> F["ffmpeg 均勻抽幀與縮放 (libvpx-vp9 / scale)"]
     F --> R["去背遮罩生成 (VP9 原生 Alpha / 純黑底去背 / rembg)"]
     R --> B["Base64 編碼、方向正規化與縮圖合成"]
-    B --> A["assets/<slug>.js (單角色素材包 x11)"]
+    B --> A["assets/<slug>.js (單角色素材包 x14)"]
     B --> M["assets-data.js (多角色清單 Manifest)"]
   end
 
@@ -40,7 +41,7 @@ flowchart LR
 
 ### 3.1 離線素材預處理模組（`build_turntable.py`）
 
-負責將本機影片轉換為瀏覽器可直接以 `<script>` 載入的資料包，主要函式如下：
+優先掃描 `videos/` 子目錄內的本機影片（若無 `videos/` 則退回掃描根目錄），轉換為瀏覽器可直接以 `<script>` 載入的資料包，主要函式如下：
 
 | 函式 | 職責 |
 | :--- | :--- |
@@ -53,7 +54,7 @@ flowchart LR
 
 ### 3.2 資料格式契約（`assets-data.js` 與 `assets/*.js`）
 
-- **主清單 `assets-data.js`**（目前收錄 11 位角色，皆為 80 幀 `608×1080`）：
+- **主清單 `assets-data.js`**（目前收錄 14 位角色，皆為 80 幀 `608×1080`）：
   ```js
   window.TURNTABLE_CACHE = window.TURNTABLE_CACHE || {};
   window.TURNTABLE_LIBRARY = [
@@ -81,7 +82,7 @@ flowchart LR
     normalFrames: null                                  // 選填
   };
   ```
-- **環繞方向正規化**：針對原始拍攝／生成方向相反的影片（目前為角色 2、角色 8、角色 11），於打包層保留第 0 幀（`0°` 正面）並將其餘影格與遮罩反序排列（`[arr[0]] + arr[1:][::-1]`），同時寫入 `meta.reversed = true`，確保全部角色的左右拖曳與自動環繞方向一致。
+- **環繞方向正規化**：統一採「俯視鏡頭順時針環繞（人物逆時針自轉）」標準。針對原始拍攝／生成方向相反的影片（目前為角色 2、角色 8、角色 11、角色 12、角色 13、角色 14），於打包層保留第 0 幀（`0°` 正面）並將其餘影格與遮罩反序排列（`[arr[0]] + arr[1:][::-1]`），同時寫入 `meta.reversed = true`，確保全部 14 位角色的左右拖曳與自動環繞方向一致。
 - **向下相容機制**：`index.html` 的 `initAssets()` 若未偵測到 `window.TURNTABLE_LIBRARY`，會自動降級讀取單檔格式的 `window.TURNTABLE_FRAMES` 或備援影片字串 `window.TURNTABLE_VIDEO`（以離屏 `<canvas>` 擷取 72 幀）。
 
 ### 3.3 前端檢視器模組（`index.html`）
@@ -113,7 +114,7 @@ flowchart LR
 
 ## 4. 執行期資料流程
 
-1. **啟動階段**：瀏覽器載入 `index.html` → 同步執行 `<script src="./assets-data.js">` 取得 `window.TURNTABLE_LIBRARY`（共 11 位角色）→ 初始化 WebGL Context、編譯 GLSL 著色器並建立 4 個重複利用的紋理單元 → 呼叫 `renderCharacterSwitcher()` 建立右側直向角色側邊欄 → 呼叫 `switchCharacter(0)` 載入預設角色。
+1. **啟動階段**：瀏覽器載入 `index.html` → 同步執行 `<script src="./assets-data.js">` 取得 `window.TURNTABLE_LIBRARY`（共 14 位角色）→ 初始化 WebGL Context、編譯 GLSL 著色器並建立 4 個重複利用的紋理單元 → 呼叫 `renderCharacterSwitcher()` 建立右側直向角色側邊欄 → 呼叫 `switchCharacter(0)` 載入預設角色。
 2. **角色切換階段**：點擊右側角色按鈕 → 檢查 `decodedLibraryCache[id]` → 若未快取則動態注入 `./assets/<id>.js` → 平行解碼 `frames` 與 `alphaFrames` 為 `Image` 陣列 → 存入快取並呼叫 `applyDecodedBundle()` 更新尺寸、縮圖、HUD 資訊與強制重繪當前角度影格。
 3. **每幀渲染迴圈（`animate`）**：
    - 依 `dt` 推進自動環繞角度（`36° × speed × dt`）並以最短弧度平滑插值 `angleDeg`。

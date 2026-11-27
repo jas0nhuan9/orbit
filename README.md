@@ -14,9 +14,9 @@
 - **深度（Depth）**：若提供 `depthFrames` 則直接顯示；未提供時由 Fragment Shader 結合前景 Alpha 遮罩、亮度與徑向體積先驗即時估算灰階深度圖。
 - **法線（Normal）**：若提供 `normalFrames` 則直接顯示；未提供時由 Fragment Shader 以多尺度 Sobel 濾波器即時運算藍紫色切線空間法線貼圖。
 
-### 3. 多角色切換與去背支援（目前收錄 11 位角色）
+### 3. 多角色切換與去背支援（目前收錄 14 位角色）
 - **右側直向角色切換側邊欄**：固定於畫面右側的毛玻璃捲動清單（附 `30×30` 去背縮圖與名稱，窄螢幕 `< 720px` 自動收合為純縮圖直排），點擊即可動態載入對應角色；已瀏覽過的角色會保留於記憶體快取，再次切換可即時完成。
-- **統一旋轉方向**：全部 11 位角色皆已統一左右拖曳與自動環繞方向。
+- **統一旋轉方向**：全部 14 位角色皆已統一為「俯視鏡頭順時針環繞（人物逆時針自轉）」，左右拖曳與自動環繞方向一致。
 - **支援多來源去背**：支援 WebM 原生透明通道無損解碼（`libvpx-vp9` / `alpha_mode=1`）、純黑底快速去背，以及 `rembg`（預設 `birefnet-general-lite` 模型）AI 自動去背。
 
 ### 4. 操作方式與快捷鍵
@@ -38,8 +38,8 @@
 ```text
 orbit/
 ├── index.html               # 單檔離線檢視器（內嵌 CSS + 原生 WebGL GLSL 渲染器 + 右側角色列與底部控制面板）
-├── assets-data.js           # 多角色清單 manifest（window.TURNTABLE_LIBRARY，目前收錄 11 位角色與縮圖）
-├── assets/                  # 各角色獨立分檔素材（11 支，皆為 80 幀 608×1080 彩色＋Alpha 遮罩）
+├── assets-data.js           # 多角色清單 manifest（window.TURNTABLE_LIBRARY，目前收錄 14 位角色與縮圖）
+├── assets/                  # 各角色獨立分檔素材（14 支，皆為 80 幀 608×1080 彩色＋Alpha 遮罩）
 │   ├── camera_orbiting_frozen_subject_ae8d9_77c5de.js   # 角色 1 (ae8d9b10)
 │   ├── camera_panning_around_frozen_sub__a7_0b0652.js   # 角色 2 (a7fe6fba)
 │   ├── grok-video-5d47ce4b-f801-4584-86b8-2_e441ed.js   # 角色 3 (5d47ce4b)
@@ -50,10 +50,14 @@ orbit/
 │   ├── grok-video-b205cbd7-1d8a-4679-827d-4_038975.js   # 角色 8 (b205cbd7)
 │   ├── grok-video-c4a1a5d7-7334-4963-9f2e-e_2f5e25.js   # 角色 9 (c4a1a5d7)
 │   ├── grok-video-e94baeeb-05db-4699-9893-e_d4995b.js   # 角色 10 (e94baeeb)
-│   └── grok-video-fb399d17-ea6b-43c1-8079-8_7acc05.js   # 角色 11 (fb399d17)
+│   ├── grok-video-fb399d17-ea6b-43c1-8079-8_7acc05.js   # 角色 11 (fb399d17)
+│   ├── grok-video-c4d86931-318d-4aaf-a2b5-9_828b47.js   # 角色 12 (c4d86931)
+│   ├── grok-video-c9516539-8f0a-4caf-9015-3_649a96.js   # 角色 13 (c9516539)
+│   └── grok-video-88a42cfb-6c3f-41d1-a6d9-a_64f8e2.js   # 角色 14 (88a42cfb)
 ├── build_turntable.py       # 多影片自動抽幀、AI 去背與增量打包腳本（自動掃描 videos/）
-├── .venv/                   # 專案獨立 Python 3.12 虛擬環境（含 rembg、Pillow、SciPy）
-├── videos/                  # 原始 360° 環繞影片檔（共 11 支 .mp4 / .webm）
+├── .venv/                   # 專案獨立 Python 3.12 虛擬環境（含 rembg、Pillow、SciPy；已加入 .gitignore）
+├── videos/                  # 原始 360° 環繞影片檔（共 14 支 .mp4 / .webm；已加入 .gitignore）
+├── .gitignore               # Git 忽略規則（忽略 videos/ 與 .venv/，保留執行期素材 assets/ 與 assets-data.js）
 ├── README.md                # 本說明文件
 └── ARCHITECTURE.md          # 系統架構、模組與資料流程文件
 ```
@@ -63,7 +67,7 @@ orbit/
 ### 直接開啟檢視器
 1. 開啟 `/Users/jasonhuang/Vibe/orbit` 資料夾。
 2. 直接**雙擊 `index.html`**（或將其拖曳至 Chrome / Safari / Edge 瀏覽器分頁）。
-3. 畫面載入完成後即可拖曳旋轉、於右側角色側邊欄切換 11 位角色、調整打光或切換深度／法線模式。
+3. 畫面載入完成後即可拖曳旋轉、於右側角色側邊欄切換 14 位角色、調整打光或切換深度／法線模式。
 
 ### 新增或更新角色影片
 
