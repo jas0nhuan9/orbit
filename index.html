@@ -455,8 +455,9 @@
     input[type="range"].studio-slider {
       -webkit-appearance: none;
       appearance: none;
-      flex: 1;
-      min-width: 56px;
+      flex: 1 1 0%;
+      width: 100%;
+      min-width: 48px;
       height: 4px;
       border-radius: 9999px;
       background: rgba(255, 255, 255, 0.14);
@@ -538,6 +539,80 @@
 
     .toggle-pill.active::after {
       transform: translateX(14px);
+    }
+
+    .toggle-pill:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+
+    .depth-fx-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 12px;
+    }
+
+    .depth-fx-row.unavailable {
+      opacity: 0.45;
+    }
+
+    .depth-fx-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex: 1;
+      min-width: 150px;
+    }
+
+    .depth-fx-item.compact {
+      flex: 0.85;
+      min-width: 128px;
+    }
+
+    /* Lighting Preset Pills */
+    .preset-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 10px;
+    }
+
+    .preset-group {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .preset-btn {
+      padding: 3px 8px;
+      border-radius: 9999px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.05);
+      color: #cbd5e1;
+      font-size: 11px;
+      font-weight: 500;
+      font-family: inherit;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .preset-btn:hover {
+      background: rgba(255, 255, 255, 0.12);
+      color: #ffffff;
+    }
+
+    .preset-btn.active {
+      background: rgba(45, 212, 191, 0.18);
+      border-color: rgba(45, 212, 191, 0.52);
+      color: #2dd4bf;
+    }
+
+    .preset-btn:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
     }
 
     /* Bottom Action Row */
@@ -751,6 +826,44 @@
           </div>
         </div>
 
+        <!-- Row 2.5: Lighting Presets -->
+        <div class="preset-row">
+          <span class="ctrl-label muted">打光預設</span>
+          <div class="preset-group" role="group" aria-label="動態打光預設">
+            <button type="button" data-preset="soft" class="preset-btn active">柔光棚拍</button>
+            <button type="button" data-preset="dramatic" class="preset-btn">戲劇側光</button>
+            <button type="button" data-preset="duotone" class="preset-btn">冷暖雙色</button>
+            <button type="button" data-preset="backlight" class="preset-btn">逆光剪影</button>
+          </div>
+        </div>
+
+        <!-- Row 2.6: Real Depth FX (2.5D Parallax, Micro-Shadows, Detail Normal) -->
+        <div id="depthFxRow" class="depth-fx-row">
+          <div class="depth-fx-item">
+            <label class="toggle-wrap" title="開關 2.5D 滑鼠微視差（需真實深度圖）">
+              <span class="ctrl-label muted">2.5D 視差</span>
+              <button id="parallaxToggle" type="button" role="switch" aria-checked="true" class="toggle-pill active"></button>
+            </label>
+            <input id="parallaxSlider" type="range" min="0.000" max="0.024" step="0.001" value="0.008" class="studio-slider" />
+            <span id="parallaxValue" class="ctrl-val">0.008</span>
+          </div>
+
+          <div class="depth-fx-item">
+            <label class="toggle-wrap" title="開關螢幕空間方向性微陰影（需真實深度圖與動態打光）">
+              <span class="ctrl-label muted">微陰影</span>
+              <button id="shadowToggle" type="button" role="switch" aria-checked="true" class="toggle-pill active"></button>
+            </label>
+            <input id="shadowSlider" type="range" min="0.00" max="1.00" step="0.05" value="0.40" class="studio-slider" />
+            <span id="shadowValue" class="ctrl-val">0.40</span>
+          </div>
+
+          <div class="depth-fx-item compact">
+            <span class="ctrl-label muted" title="混入色彩高頻微細節法線（需真實法線圖與動態打光）">細節法線</span>
+            <input id="detailMixSlider" type="range" min="0.00" max="0.40" step="0.02" value="0.20" class="studio-slider" />
+            <span id="detailMixValue" class="ctrl-val">0.20</span>
+          </div>
+        </div>
+
         <!-- Row 3: Auto Orbit, Mode Group, Zoom Toggle, Hint -->
         <div class="action-row">
           <div class="action-left">
@@ -816,10 +929,20 @@
       var lightIntensityValue = document.getElementById("lightIntensityValue");
       var specPowerSlider = document.getElementById("specPowerSlider");
       var specPowerValue = document.getElementById("specPowerValue");
+      var depthFxRow = document.getElementById("depthFxRow");
+      var parallaxToggle = document.getElementById("parallaxToggle");
+      var parallaxSlider = document.getElementById("parallaxSlider");
+      var parallaxValue = document.getElementById("parallaxValue");
+      var shadowToggle = document.getElementById("shadowToggle");
+      var shadowSlider = document.getElementById("shadowSlider");
+      var shadowValue = document.getElementById("shadowValue");
+      var detailMixSlider = document.getElementById("detailMixSlider");
+      var detailMixValue = document.getElementById("detailMixValue");
 
       var autoOrbitBtn = document.getElementById("autoOrbitBtn");
       var autoOrbitIcon = document.getElementById("autoOrbitIcon");
       var modeBtns = document.querySelectorAll(".mode-btn");
+      var presetBtns = document.querySelectorAll(".preset-btn");
       var zoomBtn = document.getElementById("zoomBtn");
       var zoomBtnLabel = document.getElementById("zoomBtnLabel");
 
@@ -837,6 +960,16 @@
         lightIntensity: 0.65,
         exposure: 1.0,
         specPower: 28,
+        lightKeyColor: [1.03, 0.99, 0.95],
+        lightRimColor: [0.78, 0.90, 1.0],
+        lightAmbient: 0.68,
+        lightRimStrength: 1.0,
+        activePreset: "soft",
+        parallaxEnabled: true,
+        parallaxStrength: 0.008,
+        shadowEnabled: true,
+        shadowStrength: 0.40,
+        detailMix: 0.20,
         mouseLightOffsetX: 0,
         mouseLightOffsetY: 0,
         targetMouseLightX: 0,
@@ -935,6 +1068,13 @@
         "uniform float uLightIntensity;",
         "uniform float uExposure;",
         "uniform float uSpecPower;",
+        "uniform vec3 uLightKeyColor;",
+        "uniform vec3 uLightRimColor;",
+        "uniform float uLightAmbient;",
+        "uniform float uLightRimStrength;",
+        "uniform float uParallaxStrength;",
+        "uniform float uShadowStrength;",
+        "uniform float uDetailMix;",
         "",
         "float getLuma(vec3 c) {",
         "  return dot(c, vec3(0.299, 0.587, 0.114));",
@@ -1037,6 +1177,14 @@
         "  return normalize(vec3(-gx * 1.35, -gy * 1.35, 1.0));",
         "}",
         "",
+        "// High-frequency micro-detail normal blended onto real 3D normal (avoids plastic look without JPEG noise)",
+        "vec3 computeMicroDetailNormal(vec2 uv) {",
+        "  vec2 stepUv = uTexelSize * 1.6;",
+        "  float gx = sampleBlurLuma(uv + vec2(stepUv.x, 0.0), 1.2) - sampleBlurLuma(uv - vec2(stepUv.x, 0.0), 1.2);",
+        "  float gy = sampleBlurLuma(uv + vec2(0.0, stepUv.y), 1.2) - sampleBlurLuma(uv - vec2(0.0, stepUv.y), 1.2);",
+        "  return normalize(vec3(-gx * 2.4, -gy * 2.4, 1.0));",
+        "}",
+        "",
         "void main() {",
         "  float alpha = 1.0;",
         "  if (uHasAlpha > 0.5) {",
@@ -1044,22 +1192,41 @@
         "    if (alpha < 0.004) discard;",
         "  }",
         "",
-        "  vec3 baseColor = texture2D(uColorMap, vUv).rgb;",
+        "  vec2 sampleUv = vUv;",
+        "  if (uHasDepth > 0.5 && uParallaxStrength > 0.0001) {",
+        "    float rawDepth = getLuma(texture2D(uDepthMap, vUv).rgb);",
+        "    float edgeAtten = smoothstep(0.08, 0.20, rawDepth);",
+        "    if (uHasAlpha > 0.5) {",
+        "      vec2 eOff = uTexelSize * 4.0;",
+        "      float aL = texture2D(uAlphaMap, clamp(vUv - vec2(eOff.x, 0.0), 0.001, 0.999)).r;",
+        "      float aR = texture2D(uAlphaMap, clamp(vUv + vec2(eOff.x, 0.0), 0.001, 0.999)).r;",
+        "      float aB = texture2D(uAlphaMap, clamp(vUv - vec2(0.0, eOff.y), 0.001, 0.999)).r;",
+        "      float aT = texture2D(uAlphaMap, clamp(vUv + vec2(0.0, eOff.y), 0.001, 0.999)).r;",
+        "      float minAlpha = min(alpha, min(min(aL, aR), min(aB, aT)));",
+        "      edgeAtten *= smoothstep(0.35, 0.96, minAlpha);",
+        "    }",
+        "    vec2 shiftedUv = clamp(vUv - uLightMouseOffset * ((rawDepth - 0.55) * uParallaxStrength * edgeAtten), 0.001, 0.999);",
+        "    float shiftedDepth = getLuma(texture2D(uDepthMap, shiftedUv).rgb);",
+        "    float shiftedAlpha = (uHasAlpha > 0.5) ? texture2D(uAlphaMap, shiftedUv).r : 1.0;",
+        "    float validShift = smoothstep(0.35, 0.75, shiftedAlpha) * smoothstep(0.10, 0.18, shiftedDepth);",
+        "    sampleUv = mix(vUv, shiftedUv, validShift);",
+        "  }",
+        "",
+        "  vec3 baseColor = texture2D(uColorMap, sampleUv).rgb;",
         "  // Subtle edge de-fringing so bright wall pixels do not create a halo on dark studio backdrop",
         "  if (uHasAlpha > 0.5 && alpha < 0.88) {",
         "    baseColor *= mix(0.72, 1.0, smoothstep(0.1, 0.88, alpha));",
         "  }",
         "",
-        "  vec3 detailNormal = (uHasNormal > 0.5)",
-        "    ? normalize(texture2D(uNormalMap, vUv).rgb * 2.0 - 1.0)",
-        "    : computeSobelNormal(vUv);",
-        "",
         "  if (uMode == 1) {",
-        "    float d = (uHasDepth > 0.5)",
-        "      ? getLuma(texture2D(uDepthMap, vUv).rgb)",
-        "      : computeEstimatedDepth(vUv);",
-        "    if (uHasAlpha > 0.5 && uHasDepth < 0.5) {",
-        "      vec2 c = (vUv - vec2(0.5, 0.52)) * vec2(1.6, 1.05);",
+        "    if (uHasDepth > 0.5) {",
+        "      float realD = getLuma(texture2D(uDepthMap, sampleUv).rgb);",
+        "      gl_FragColor = vec4(vec3(realD) * alpha, alpha);",
+        "      return;",
+        "    }",
+        "    float d = computeEstimatedDepth(sampleUv);",
+        "    if (uHasAlpha > 0.5) {",
+        "      vec2 c = (sampleUv - vec2(0.5, 0.52)) * vec2(1.6, 1.05);",
         "      float vol = clamp(1.0 - dot(c, c) * 0.55, 0.0, 1.0);",
         "      d = clamp(0.28 + 0.42 * getLuma(baseColor) + 0.30 * vol, 0.0, 1.0);",
         "    }",
@@ -1069,7 +1236,13 @@
         "  }",
         "",
         "  if (uMode == 2) {",
-        "    gl_FragColor = vec4((detailNormal * 0.5 + 0.5) * alpha, alpha);",
+        "    if (uHasNormal > 0.5) {",
+        "      vec3 realN = texture2D(uNormalMap, sampleUv).rgb;",
+        "      gl_FragColor = vec4(realN * alpha, alpha);",
+        "      return;",
+        "    }",
+        "    vec3 fallbackN = computeSobelNormal(sampleUv);",
+        "    gl_FragColor = vec4((fallbackN * 0.5 + 0.5) * alpha, alpha);",
         "    return;",
         "  }",
         "",
@@ -1079,15 +1252,43 @@
         "    return;",
         "  }",
         "",
-        "  vec3 normal = (uHasNormal > 0.5) ? detailNormal : computeSmoothLightNormal(vUv);",
+        "  vec3 normal;",
+        "  if (uHasNormal > 0.5) {",
+        "    vec3 macroNormal = normalize(texture2D(uNormalMap, sampleUv).rgb * 2.0 - 1.0);",
+        "    vec3 microNormal = computeMicroDetailNormal(sampleUv);",
+        "    normal = normalize(vec3(macroNormal.xy + microNormal.xy * uDetailMix, macroNormal.z));",
+        "  } else {",
+        "    normal = computeSmoothLightNormal(sampleUv);",
+        "  }",
+        "",
         "  vec3 linColor = pow(max(baseColor, vec3(0.0001)), vec3(2.2));",
         "  float lx = cos(uLightAngle) * 1.15 + uLightMouseOffset.x * 0.6;",
         "  float ly = sin(uLightAngle) * 0.85 + 0.25 + uLightMouseOffset.y * 0.6;",
         "  vec3 lightPos = vec3(lx, ly, 1.35);",
-        "  vec3 fragPos = vec3((vUv - 0.5) * 2.0, 0.0);",
+        "  vec3 fragPos = vec3((sampleUv - 0.5) * 2.0, 0.0);",
         "  vec3 L = normalize(lightPos - fragPos);",
         "  vec3 V = vec3(0.0, 0.0, 1.0);",
         "  vec3 H = normalize(L + V);",
+        "",
+        "  float microShadow = 1.0;",
+        "  if (uHasDepth > 0.5 && uShadowStrength > 0.001) {",
+        "    float centerDepth = getLuma(texture2D(uDepthMap, sampleUv).rgb);",
+        "    vec2 rayDir = normalize(L.xy + vec2(0.0001, 0.0));",
+        "    float occ = 0.0;",
+        "    for (int i = 1; i <= 5; i++) {",
+        "      float fi = float(i);",
+        "      vec2 sUv = clamp(sampleUv + rayDir * (uTexelSize * (fi * 4.2)), 0.001, 0.999);",
+        "      float sDepth = getLuma(texture2D(uDepthMap, sUv).rgb);",
+        "      float sAlpha = (uHasAlpha > 0.5) ? texture2D(uAlphaMap, sUv).r : 1.0;",
+        "      if (sAlpha > 0.35 && sDepth > 0.12) {",
+        "        float bias = 0.022 + fi * 0.005;",
+        "        float hit = smoothstep(bias, bias + 0.085, sDepth - centerDepth);",
+        "        occ += hit * (1.15 - fi * 0.14);",
+        "      }",
+        "    }",
+        "    float shadowOcc = clamp(occ * 0.32 * uShadowStrength, 0.0, 0.58) * smoothstep(0.10, 0.20, centerDepth);",
+        "    microShadow = 1.0 - shadowOcc;",
+        "  }",
         "",
         "  vec3 Lrim = normalize(vec3(-lx, 0.35, 0.7));",
         "  float rimDiff = max(dot(normal, Lrim), 0.0);",
@@ -1099,11 +1300,13 @@
         "  float atten = 1.0 / (0.85 + 0.16 * dist * dist);",
         "  float specMask = smoothstep(0.22, 0.78, getLuma(baseColor));",
         "",
-        "  vec3 ambient = linColor * (0.68 + 0.05 * normal.y);",
-        "  vec3 keyDiffuse = linColor * vec3(1.03, 0.99, 0.95) * NdotL * uLightIntensity * atten * 0.50;",
-        "  vec3 rimDiffuse = linColor * vec3(0.78, 0.90, 1.0) * rimDiff * (0.09 + 0.07 * uLightIntensity);",
-        "  vec3 specTint = mix(linColor, vec3(1.0, 0.98, 0.95), 0.45);",
-        "  vec3 specular = specTint * spec * uLightIntensity * specMask * atten * 0.10;",
+        "  float edgeFresnel = pow(1.0 - clamp(normal.z, 0.0, 1.0), 1.4);",
+        "  float rimExtra = max(uLightRimStrength - 1.0, 0.0) * edgeFresnel * 0.24;",
+        "  vec3 ambient = linColor * (uLightAmbient + 0.05 * normal.y);",
+        "  vec3 keyDiffuse = linColor * uLightKeyColor * NdotL * uLightIntensity * atten * 0.50 * microShadow;",
+        "  vec3 rimDiffuse = linColor * uLightRimColor * (rimDiff * (0.09 + 0.07 * uLightIntensity) * uLightRimStrength + rimExtra);",
+        "  vec3 specTint = mix(linColor, uLightKeyColor, 0.45);",
+        "  vec3 specular = specTint * spec * uLightIntensity * specMask * atten * 0.10 * mix(1.0, microShadow, 0.85);",
         "",
         "  vec3 lit = (ambient + keyDiffuse + rimDiffuse + specular) * uExposure;",
         "  lit = lit / (vec3(1.0) + lit * 0.12);",
@@ -1167,7 +1370,14 @@
         uLightMouseOffset: gl.getUniformLocation(program, "uLightMouseOffset"),
         uLightIntensity: gl.getUniformLocation(program, "uLightIntensity"),
         uExposure: gl.getUniformLocation(program, "uExposure"),
-        uSpecPower: gl.getUniformLocation(program, "uSpecPower")
+        uSpecPower: gl.getUniformLocation(program, "uSpecPower"),
+        uLightKeyColor: gl.getUniformLocation(program, "uLightKeyColor"),
+        uLightRimColor: gl.getUniformLocation(program, "uLightRimColor"),
+        uLightAmbient: gl.getUniformLocation(program, "uLightAmbient"),
+        uLightRimStrength: gl.getUniformLocation(program, "uLightRimStrength"),
+        uParallaxStrength: gl.getUniformLocation(program, "uParallaxStrength"),
+        uShadowStrength: gl.getUniformLocation(program, "uShadowStrength"),
+        uDetailMix: gl.getUniformLocation(program, "uDetailMix")
       };
 
       // Single reusable textures (Memory-optimized: swap image via texImage2D)
@@ -1221,8 +1431,8 @@
         var viewAspect = vw / vh;
         var mediaAspect = state.mediaWidth / state.mediaHeight;
 
-        // Reserve bottom space for dock (~142px) and top padding (~24px)
-        var usableHeightFrac = Math.max(0.55, (vh - 156) / vh);
+        // Reserve bottom space for dock (~210px) and top padding (~20px)
+        var usableHeightFrac = Math.max(0.54, (vh - 210) / vh);
         var scaleY = usableHeightFrac;
         var scaleX = (scaleY * mediaAspect) / viewAspect;
 
@@ -1233,7 +1443,7 @@
 
         baseScaleX = scaleX;
         baseScaleY = scaleY;
-        baseOffsetY = Math.min(0.16, 110 / vh);
+        baseOffsetY = Math.min(0.22, 152 / vh);
       }
 
       function clampPan() {
@@ -1352,9 +1562,28 @@
         });
       }
 
+      var MAX_CACHED_CHARACTERS = 4;
       var decodedLibraryCache = {};
+      var decodedCacheOrder = [];
       var activeLibraryIndex = 0;
       var isSwitchingCharacter = false;
+
+      function touchCachedCharacter(id) {
+        var pos = decodedCacheOrder.indexOf(id);
+        if (pos !== -1) decodedCacheOrder.splice(pos, 1);
+        decodedCacheOrder.push(id);
+      }
+
+      function setCachedCharacter(id, bundle) {
+        decodedLibraryCache[id] = bundle;
+        touchCachedCharacter(id);
+        while (decodedCacheOrder.length > MAX_CACHED_CHARACTERS) {
+          var oldestId = decodedCacheOrder.shift();
+          if (oldestId !== id && decodedLibraryCache[oldestId]) {
+            delete decodedLibraryCache[oldestId];
+          }
+        }
+      }
 
       function showLoader(title) {
         loadingTitle.textContent = title || "正在載入 360° 影格素材";
@@ -1424,6 +1653,7 @@
         state.currentFrameIdx = -1;
         thumbPreview.src = bundle.thumb;
         hudFrameInfo.textContent = (displayName ? displayName + " • " : "") + state.frameCount + " 幀 • " + state.mediaWidth + "×" + state.mediaHeight;
+        syncDepthFxUI();
         updateLayout();
         applyFrameForAngle(state.angleDeg);
       }
@@ -1462,6 +1692,7 @@
 
         try {
           if (decodedLibraryCache[item.id]) {
+            touchCachedCharacter(item.id);
             applyDecodedBundle(decodedLibraryCache[item.id], item.name);
             isSwitchingCharacter = false;
             return;
@@ -1509,7 +1740,7 @@
             height: h,
             thumb: thumb
           };
-          decodedLibraryCache[item.id] = bundle;
+          setCachedCharacter(item.id, bundle);
           applyDecodedBundle(bundle, item.name);
           hideLoader();
         } catch (err) {
@@ -1609,12 +1840,117 @@
         }
       }
 
+      var LIGHTING_PRESETS = {
+        soft: {
+          lightAngleDeg: 45,
+          exposure: 1.00,
+          lightIntensity: 0.65,
+          specPower: 28,
+          keyColor: [1.03, 0.99, 0.95],
+          rimColor: [0.78, 0.90, 1.0],
+          ambient: 0.68,
+          rimStrength: 1.0
+        },
+        dramatic: {
+          lightAngleDeg: 15,
+          exposure: 0.96,
+          lightIntensity: 1.55,
+          specPower: 44,
+          keyColor: [1.14, 1.03, 0.90],
+          rimColor: [0.52, 0.70, 0.96],
+          ambient: 0.34,
+          rimStrength: 0.75
+        },
+        duotone: {
+          lightAngleDeg: 25,
+          exposure: 1.02,
+          lightIntensity: 1.35,
+          specPower: 36,
+          keyColor: [1.28, 0.78, 0.45],
+          rimColor: [0.22, 0.84, 1.25],
+          ambient: 0.42,
+          rimStrength: 2.35
+        },
+        backlight: {
+          lightAngleDeg: 215,
+          exposure: 0.92,
+          lightIntensity: 1.25,
+          specPower: 52,
+          keyColor: [0.55, 0.66, 0.86],
+          rimColor: [1.18, 1.24, 1.32],
+          ambient: 0.16,
+          rimStrength: 3.6
+        }
+      };
+
+      function syncPresetUI() {
+        presetBtns.forEach(function (btn) {
+          btn.classList.toggle("active", btn.getAttribute("data-preset") === state.activePreset);
+        });
+      }
+
+      function applyLightingPreset(key) {
+        var p = LIGHTING_PRESETS[key];
+        if (!p) return;
+        if (!state.lightingEnabled) {
+          state.lightingEnabled = true;
+          syncLightingUI();
+        }
+        state.activePreset = key;
+        state.lightAngleDeg = p.lightAngleDeg;
+        state.exposure = p.exposure;
+        state.lightIntensity = p.lightIntensity;
+        state.specPower = p.specPower;
+        state.lightKeyColor = p.keyColor;
+        state.lightRimColor = p.rimColor;
+        state.lightAmbient = p.ambient;
+        state.lightRimStrength = p.rimStrength;
+
+        lightAngleSlider.value = p.lightAngleDeg;
+        lightAngleValue.textContent = Math.round(p.lightAngleDeg) + "°";
+        updateSliderFill(lightAngleSlider);
+
+        exposureSlider.value = p.exposure.toFixed(2);
+        exposureValue.textContent = p.exposure.toFixed(2);
+        updateSliderFill(exposureSlider);
+
+        lightIntensitySlider.value = p.lightIntensity.toFixed(2);
+        lightIntensityValue.textContent = p.lightIntensity.toFixed(2);
+        updateSliderFill(lightIntensitySlider);
+
+        specPowerSlider.value = p.specPower;
+        specPowerValue.textContent = Math.round(p.specPower);
+        updateSliderFill(specPowerSlider);
+
+        syncPresetUI();
+      }
+
+      function syncDepthFxUI() {
+        var hasDepth = state.hasDepth;
+        var hasNormal = state.hasNormal;
+        var lit = state.lightingEnabled;
+        depthFxRow.classList.toggle("unavailable", !hasDepth && !hasNormal);
+
+        parallaxToggle.disabled = !hasDepth;
+        parallaxToggle.classList.toggle("active", hasDepth && state.parallaxEnabled);
+        parallaxToggle.setAttribute("aria-checked", (hasDepth && state.parallaxEnabled) ? "true" : "false");
+        parallaxSlider.disabled = !hasDepth || !state.parallaxEnabled;
+
+        shadowToggle.disabled = !hasDepth || !lit;
+        shadowToggle.classList.toggle("active", hasDepth && lit && state.shadowEnabled);
+        shadowToggle.setAttribute("aria-checked", (hasDepth && lit && state.shadowEnabled) ? "true" : "false");
+        shadowSlider.disabled = !hasDepth || !lit || !state.shadowEnabled;
+
+        detailMixSlider.disabled = !hasNormal || !lit;
+      }
+
       function syncLightingUI() {
         lightToggle.classList.toggle("active", state.lightingEnabled);
         lightToggle.setAttribute("aria-checked", state.lightingEnabled ? "true" : "false");
         lightAngleSlider.disabled = !state.lightingEnabled;
         lightIntensitySlider.disabled = !state.lightingEnabled;
         specPowerSlider.disabled = !state.lightingEnabled;
+        syncDepthFxUI();
       }
 
       angleSlider.addEventListener("input", function () {
@@ -1630,16 +1966,26 @@
         syncLightingUI();
       });
 
+      presetBtns.forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          applyLightingPreset(btn.getAttribute("data-preset"));
+        });
+      });
+
       lightAngleSlider.addEventListener("input", function () {
         state.lightAngleDeg = parseFloat(lightAngleSlider.value);
         lightAngleValue.textContent = Math.round(state.lightAngleDeg) + "°";
         updateSliderFill(lightAngleSlider);
+        state.activePreset = "";
+        syncPresetUI();
       });
 
       exposureSlider.addEventListener("input", function () {
         state.exposure = parseFloat(exposureSlider.value);
         exposureValue.textContent = state.exposure.toFixed(2);
         updateSliderFill(exposureSlider);
+        state.activePreset = "";
+        syncPresetUI();
       });
 
       speedSlider.addEventListener("input", function () {
@@ -1652,12 +1998,46 @@
         state.lightIntensity = parseFloat(lightIntensitySlider.value);
         lightIntensityValue.textContent = state.lightIntensity.toFixed(2);
         updateSliderFill(lightIntensitySlider);
+        state.activePreset = "";
+        syncPresetUI();
       });
 
       specPowerSlider.addEventListener("input", function () {
         state.specPower = parseFloat(specPowerSlider.value);
         specPowerValue.textContent = Math.round(state.specPower);
         updateSliderFill(specPowerSlider);
+        state.activePreset = "";
+        syncPresetUI();
+      });
+
+      parallaxToggle.addEventListener("click", function () {
+        if (!state.hasDepth) return;
+        state.parallaxEnabled = !state.parallaxEnabled;
+        syncDepthFxUI();
+      });
+
+      parallaxSlider.addEventListener("input", function () {
+        state.parallaxStrength = parseFloat(parallaxSlider.value);
+        parallaxValue.textContent = state.parallaxStrength.toFixed(3);
+        updateSliderFill(parallaxSlider);
+      });
+
+      shadowToggle.addEventListener("click", function () {
+        if (!state.hasDepth || !state.lightingEnabled) return;
+        state.shadowEnabled = !state.shadowEnabled;
+        syncDepthFxUI();
+      });
+
+      shadowSlider.addEventListener("input", function () {
+        state.shadowStrength = parseFloat(shadowSlider.value);
+        shadowValue.textContent = state.shadowStrength.toFixed(2);
+        updateSliderFill(shadowSlider);
+      });
+
+      detailMixSlider.addEventListener("input", function () {
+        state.detailMix = parseFloat(detailMixSlider.value);
+        detailMixValue.textContent = state.detailMix.toFixed(2);
+        updateSliderFill(detailMixSlider);
       });
 
       autoOrbitBtn.addEventListener("click", function () {
@@ -1695,9 +2075,10 @@
         syncZoomUI();
       });
 
-      [angleSlider, lightAngleSlider, exposureSlider, speedSlider, lightIntensitySlider, specPowerSlider].forEach(updateSliderFill);
+      [angleSlider, lightAngleSlider, exposureSlider, speedSlider, lightIntensitySlider, specPowerSlider, parallaxSlider, shadowSlider, detailMixSlider].forEach(updateSliderFill);
       syncAutoOrbitUI();
       syncLightingUI();
+      syncDepthFxUI();
       syncZoomUI();
 
       // ---------- Pointer / Wheel / Touch Interaction ----------
@@ -1890,6 +2271,13 @@
           gl.uniform1f(loc.uLightIntensity, state.lightIntensity);
           gl.uniform1f(loc.uExposure, state.exposure);
           gl.uniform1f(loc.uSpecPower, state.specPower);
+          gl.uniform3fv(loc.uLightKeyColor, state.lightKeyColor);
+          gl.uniform3fv(loc.uLightRimColor, state.lightRimColor);
+          gl.uniform1f(loc.uLightAmbient, state.lightAmbient);
+          gl.uniform1f(loc.uLightRimStrength, state.lightRimStrength);
+          gl.uniform1f(loc.uParallaxStrength, (state.hasDepth && state.parallaxEnabled) ? state.parallaxStrength : 0.0);
+          gl.uniform1f(loc.uShadowStrength, (state.hasDepth && state.shadowEnabled) ? state.shadowStrength : 0.0);
+          gl.uniform1f(loc.uDetailMix, state.hasNormal ? state.detailMix : 0.0);
           gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
         }
       }

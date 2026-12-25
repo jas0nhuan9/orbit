@@ -18,7 +18,8 @@ flowchart LR
     V["原始環繞影片 (videos/*.mp4 / *.webm)"] --> P["ffprobe 媒體探測"]
     P --> F["ffmpeg 均勻抽幀與縮放 (libvpx-vp9 / scale)"]
     F --> R["去背遮罩生成 (VP9 原生 Alpha / 純黑底去背 / rembg)"]
-    R --> B["Base64 編碼、方向正規化與縮圖合成"]
+    R --> D["DA3 多視角滑動視窗深度與 Sobel 切線法線 (--with-depth)"]
+    D --> B["Base64 編碼、同步反序正規化與縮圖合成"]
     B --> A["assets/<slug>.js (單角色素材包 x14)"]
     B --> M["assets-data.js (多角色清單 Manifest)"]
   end
@@ -26,8 +27,8 @@ flowchart LR
   subgraph Runtime["前端檢視器 (index.html - file://)"]
     M --> L["右側角色側邊欄與動態腳本載入器"]
     A --> L
-    L --> C["JS Image 記憶體快取 (decodedLibraryCache)"]
-    U["底部控制面板 / 滑鼠與觸控 / 快捷鍵"] --> S["中央狀態機 (state)"]
+    L --> C["JS Image LRU 快取 (decodedLibraryCache, max=4)"]
+    U["底部控制面板 (4 組打光預設) / 滑鼠與觸控 / 快捷鍵"] --> S["中央狀態機 (state)"]
     S --> Loop["requestAnimationFrame 主迴圈"]
     C --> Tex["4 組固定 WebGLTexture 單元"]
     Loop --> Tex
@@ -45,16 +46,19 @@ flowchart LR
 
 | 函式 | 職責 |
 | :--- | :--- |
-| `slugify(filename)` | 將檔名正規化並附加 6 碼 MD5 雜湊，產生唯一 `item_id` 作為檔名與快取鍵值 |
+| `slugify(filename)` / `friendly_name(...)` | 產生唯一 `item_id`（附 6 碼 MD5），並統一以 UUID 前 8 碼或尾端短雜湊命名為 `角色 N (xxxxxxxx)` |
 | `probe_video(path)` | 呼叫 `ffprobe` 取得影片寬高、總幀數與時長 |
 | `extract_frames(...)` | 呼叫 `ffmpeg` 依總幀數整除抽幀（`select='not(mod(n,step))'`）或依目標 `fps` 均勻抽幀，並將長邊縮放至上限（預設 `1080px`） |
-| `make_thumb_data_url(...)` | 取第 1 幀中心正方形裁切為 `160×160` 縮圖，若有 Alpha 遮罩則先合成於 `#161a20` 深灰藍底色 |
-| `read_existing_meta(path)` | 讀取既有 `assets/<id>.js` 前 64 KB 的 `meta` 區塊，比對檔名、檔案大小與去背旗標，未異動時自動跳過重複計算 |
-| `write_asset_js(...)` | 輸出單一角色素材檔，將 `meta`、`frames`、`alphaFrames`、`depthFrames`、`normalFrames` 註冊至 `window.TURNTABLE_CACHE[id]` |
+| `detect_torch_device()` / `resolve_da3_model_id()` / `load_da3_model()` | 依序偵測 `cuda → mps → cpu`、驗證 DA3 主系列模型（拒絕 Mono/Metric 變體）並延遲載入 `DepthAnything3`（含新版 PyTorch 與選用匯出依賴的輕量相容處理） |
+| `infer_multiview_depth_da3(...)` | 以環形滑動視窗（`window_size=12, overlap=4`，跨第 79 幀接第 0 幀）執行 DA3 Multi-View 推論，以重疊區前景中位數與 IQR 對齊逆深度尺度並以 raised-cosine 權重融合 |
+| `postprocess_depth_and_normals(...)` | 全域前景正規化 → 乘上 Alpha 遮罩（背景強制歸 0）→ 360° 環形接縫時間平滑（`convolve1d(..., mode="wrap")`）→ 灰階 JPEG 編碼；另以 `sigma=0.85` 前景正規化高斯平滑搭配 Sobel 梯度計算切線空間法線（背景歸 `(128,128,255)`，4:4:4 JPEG 編碼） |
+| `reverse_turntable_frames(arr)` | 保留第 0 幀正面起點，對第 1..N-1 幀反序，並同步套用於彩色、Alpha、深度與法線陣列 |
+| `read_existing_meta(path)` / `read_existing_frames_and_alpha(path)` / `_is_cache_valid(...)` | 比對來源、幀數、去背與深度設定決定增量快取命中；啟用 `--with-depth` 且既有去背有效時直接重用彩色與遮罩，免重跑耗時的 rembg |
+| `make_thumb_data_url(...)` / `write_asset_js(...)` | 合成 `160×160` 縮圖並將 `meta`、`frames`、`alphaFrames`、`depthFrames`、`normalFrames` 註冊至 `window.TURNTABLE_CACHE[id]` |
 
 ### 3.2 資料格式契約（`assets-data.js` 與 `assets/*.js`）
 
-- **主清單 `assets-data.js`**（目前收錄 14 位角色，皆為 80 幀 `608×1080`）：
+- **主清單 `assets-data.js`**（目前收錄 14 位角色，皆為 80 幀 `608×1080` 且含真實深度／法線）：
   ```js
   window.TURNTABLE_CACHE = window.TURNTABLE_CACHE || {};
   window.TURNTABLE_LIBRARY = [
@@ -67,6 +71,8 @@ flowchart LR
       height: 1080,
       frameCount: 80,
       hasAlpha: true,
+      hasDepth: true,
+      hasNormal: true,
       thumb: "data:image/jpeg;base64,..."
     }
   ];
@@ -75,14 +81,14 @@ flowchart LR
   ```js
   window.TURNTABLE_CACHE = window.TURNTABLE_CACHE || {};
   window.TURNTABLE_CACHE["<id>"] = {
-    meta: { /* id, source, sourceSize, width, height, frameCount, hasAlpha, reversed, ... */ },
+    meta: { /* id, source, sourceSize, width, height, frameCount, hasAlpha, hasDepth, hasNormal, depthModel, depthScale, depthQuality, depthWidth, depthHeight, reversed, ... */ },
     frames: ["data:image/jpeg;base64,...", "..."],
     alphaFrames: ["data:image/jpeg;base64,...", "..."], // 灰階 JPEG 遮罩（VP9 原生透明通道 / 純黑底去背 / rembg）
-    depthFrames: null,                                  // 選填
-    normalFrames: null                                  // 選填
+    depthFrames: ["data:image/jpeg;base64,...", "..."], // 半解析度灰階 JPEG 深度（DA3 主系列，背景為 0）
+    normalFrames: ["data:image/jpeg;base64,...", "..."] // 半解析度 4:4:4 JPEG 切線空間法線（背景為 128,128,255）
   };
   ```
-- **環繞方向正規化**：統一採「俯視鏡頭順時針環繞（人物逆時針自轉）」標準。針對原始拍攝／生成方向相反的影片（目前為角色 2、角色 8、角色 11、角色 12、角色 13、角色 14），於打包層保留第 0 幀（`0°` 正面）並將其餘影格與遮罩反序排列（`[arr[0]] + arr[1:][::-1]`），同時寫入 `meta.reversed = true`，確保全部 14 位角色的左右拖曳與自動環繞方向一致。
+- **環繞方向正規化**：統一採「俯視鏡頭順時針環繞（人物逆時針自轉）」標準。針對原始拍攝／生成方向相反的影片，於打包層保留第 0 幀（`0°` 正面）並將 `frames`、`alphaFrames`、`depthFrames`、`normalFrames` 同步反序（`[arr[0]] + arr[1:][::-1]`），同時寫入 `meta.reversed = true`，確保全部 14 位角色的左右拖曳與自動環繞方向一致。
 - **向下相容機制**：`index.html` 的 `initAssets()` 若未偵測到 `window.TURNTABLE_LIBRARY`，會自動降級讀取單檔格式的 `window.TURNTABLE_FRAMES` 或備援影片字串 `window.TURNTABLE_VIDEO`（以離屏 `<canvas>` 擷取 72 幀）。
 
 ### 3.3 前端檢視器模組（`index.html`）
@@ -90,22 +96,21 @@ flowchart LR
 `index.html` 採單一 IIFE 封裝，內部劃分為四個子模組：
 
 1. **狀態管理（`state`）**
-   - 集中管理旋轉角度（`angleDeg` / `targetAngleDeg`）、自動環繞與轉速（`autoOrbit` / `speed`）、顯示模式（`mode`: `0=彩色 HD`、`1=深度`、`2=法線`）、動態打光參數（`lightingEnabled`、`lightAngleDeg`、`lightIntensity`、`exposure`、`specPower`、滑鼠光源偏移）、縮放與平移（`zoom` / `targetZoom`、`panX` / `panY`）與素材中繼資訊。
-2. **動態載入與記憶體快取（`switchCharacter` / `decodedLibraryCache`）**
-   - 首次切換角色時透過 `loadScriptFile(item.file)` 動態插入 `<script>` 載入分檔，再以 `loadImageArray` 非同步解碼為 `HTMLImageElement` 陣列並存入 `decodedLibraryCache[id]`。
-   - 後續切回已載入角色時直接命中記憶體快取，不需重複解析 Base64。
+   - 集中管理旋轉角度（`angleDeg` / `targetAngleDeg`）、自動環繞與轉速（`autoOrbit` / `speed`）、顯示模式（`mode`: `0=彩色 HD`、`1=深度`、`2=法線`）、動態打光參數與 4 組打光預設（`lightingEnabled`、`lightAngleDeg`、`lightIntensity`、`exposure`、`specPower`、`lightKeyColor`、`lightRimColor`、`lightAmbient`、`lightRimStrength`、滑鼠光源偏移）、縮放與平移（`zoom` / `targetZoom`、`panX` / `panY`）與素材中繼資訊。
+2. **動態載入與 LRU 記憶體快取（`switchCharacter` / `decodedLibraryCache`）**
+   - 首次切換角色時透過 `loadScriptFile(item.file)` 動態插入 `<script>` 載入分檔，再以 `loadImageArray` 非同步解碼 `frames`、`alphaFrames`、`depthFrames`、`normalFrames` 為 `HTMLImageElement` 陣列並存入 `decodedLibraryCache[id]`。
+   - 透過 `decodedCacheOrder`、`touchCachedCharacter`、`setCachedCharacter` 實作 LRU 快取上限（`MAX_CACHED_CHARACTERS = 4`）：超過上限時移除最久未使用角色的參考以釋放記憶體，切回被逐出角色時自動重新解碼載入。
 3. **原生 WebGL1 著色器渲染引擎**
    - **幾何與排版**：繪製單一全畫面比例維持四邊形（`TRIANGLE_STRIP` 4 頂點），由 `updateLayout()` 依視窗比例與底部控制列高度計算 `baseScaleX`、`baseScaleY` 與 `baseOffsetY`，確保角色置中且不被控制列遮擋。
    - **紋理單元配置**：
      - `TEXTURE0` (`uColorMap`)：當前角度彩色影格
-     - `TEXTURE1` (`uDepthMap`)：專屬深度幀（若有）
-     - `TEXTURE2` (`uNormalMap`)：專屬法線幀（若有）
-     - `TEXTURE3` (`uAlphaMap`)：灰階去背遮罩（若有）
+     - `TEXTURE1` (`uDepthMap`)：專屬深度幀（DA3 輸出）
+     - `TEXTURE2` (`uNormalMap`)：專屬法線幀（DA3 深度計算）
+     - `TEXTURE3` (`uAlphaMap`)：灰階去背遮罩
    - **透明混合**：啟用 `gl.enable(gl.BLEND)` 搭配預乘混合 `gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)`，並於 Fragment Shader 執行邊緣去白邊衰減，使去背角色自然融入工作室漸層背景。
-   - **GLSL Fragment Shader 雙法線管線**：
-     - `computeSobelNormal(uv)`：結合 1.15 texel 與 2.8 texel 的多尺度 Sobel 濾波器，用於 `法線` 模式顯示高細節切線法線。
-     - `computeSmoothLightNormal(uv)`：透過 `sampleBlurLuma` 計算多層高斯模糊後的低頻梯度法線，專供 `彩色 HD` 動態打光使用，避免高頻壓縮紋理或皮膚細節產生塑膠油光。
-     - `computeEstimatedDepth(uv)`：未提供 `depthFrames` 時，依背景色差或精確 `uAlphaMap` 結合徑向體積先驗估算灰階深度。
+   - **GLSL Fragment Shader 打光與降級管線**：
+     - 透過 `uLightKeyColor`、`uLightRimColor`、`uLightAmbient`、`uLightRimStrength` 四個 uniform 驅動 4 組棚拍打光預設（柔光棚拍／戲劇側光／冷暖雙色／逆光剪影），並搭配真實 `uNormalMap` 計算漫反射、輪廓邊光與鏡面高光。
+     - 當素材未提供 `depthFrames` 或 `normalFrames` 時，自動降級為 `computeEstimatedDepth(uv)`、`computeSobelNormal(uv)` 與 `computeSmoothLightNormal(uv)` 即時估算。
 4. **互動控制與介面同步**
    - **右側直向角色切換側邊欄（`.char-switcher`）**：固定於畫面右側（`width: 172px`，`max-height: calc(100vh - 168px)`，支援細捲軸垂直捲動），顯示所有角色的 `30×30` 去背縮圖與名稱；螢幕寬度 `< 720px` 時自動收合為 `48px` 純縮圖直排。
    - **拖曳旋轉**：監聽 `mousedown` / `mousemove` / `touchmove`，水平位移換算為 `targetAngleDeg` 並自動關閉 `autoOrbit`。
